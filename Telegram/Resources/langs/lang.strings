@@ -9802,6 +9802,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_wiredgram_local_premium" = "Local Premium";
 "lng_settings_wiredgram_local_premium_about" = "Client-side controls for hiding sponsored messages and relaxing local limits.";
 "lng_settings_wiredgram_local_premium_recent_stickers" = "Show More Recent Stickers";
+"lng_settings_wiredgram_boost_transfers" = "Boost Downloads and Uploads";
+"lng_settings_wiredgram_boost_transfers_about" = "Transfer more data at once. Telegram may still limit speeds or temporarily pause transfers.";
 "lng_settings_wiredgram_local_premium_hide_ads" = "Hide Ads & Promos";
 "lng_settings_wiredgram_registration_date" = "Registration Date Estimate";
 "lng_settings_wiredgram_registration_date_about" = "Display account creation dates in profiles using server data and local User ID estimates.";

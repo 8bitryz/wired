@@ -82,6 +82,26 @@ void BuildLocalPremiumSection(SectionBuilder &builder) {
 	}
 	builder.addSkip();
 	builder.addDividerText(tr::lng_settings_wiredgram_local_premium_about());
+	const auto boost = builder.addButton({
+		.id = u"wiredgram/general/local_premium/boost_transfers"_q,
+		.title = tr::lng_settings_wiredgram_boost_transfers(),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = WiredGram::LocalPremiumConfigValue(
+		) | rpl::map([](const WiredGram::LocalPremiumConfig &config) {
+			return config.boostTransfers;
+		}),
+		.keywords = { u"download"_q, u"upload"_q, u"speed"_q },
+	});
+	if (boost) {
+		boost->toggledValue(
+		) | rpl::filter([](bool checked) {
+			const auto config = WiredGram::ReadLocalPremiumConfig();
+			return checked != config.boostTransfers;
+		}) | rpl::on_next([](bool checked) {
+			WiredGram::SetBoostTransfers(checked);
+		}, boost->lifetime());
+	}
+	builder.addDividerText(tr::lng_settings_wiredgram_boost_transfers_about());
 }
 
 void BuildRegistrationDateSection(SectionBuilder &builder) {

@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/facade.h"
 #include "mtproto/mtproto_auth_key.h"
 #include "mtproto/mtproto_response.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 namespace Storage {
 namespace {
@@ -182,14 +183,18 @@ void DownloadManagerMtproto::checkSendNextAfterSuccess(MTP::DcId dcId) {
 bool DownloadManagerMtproto::trySendNextPart(MTP::DcId dcId, Queue &queue) {
 	const auto &balanceData = _balanceData[dcId];
 	const auto &sessions = balanceData.sessions;
+	const auto limit = WiredGram::TransferWindowLimit(
+		kMaxWaitedInSession,
+		{ api().session().isPremiumReal() });
 	const auto bestIndex = [&] {
-		const auto proj = [](const DcSessionBalanceData &data) {
-			return (data.requested < data.maxWaitedAmount)
+		const auto proj = [=](const DcSessionBalanceData &data) {
+			return (data.requested < std::min(data.maxWaitedAmount, limit))
 				? data.requested
-				: kMaxWaitedInSession;
+				: limit;
 		};
 		const auto j = ranges::min_element(sessions, ranges::less(), proj);
-		return (j->requested + kDownloadPartSize <= j->maxWaitedAmount)
+		const auto available = std::min(j->maxWaitedAmount, limit);
+		return (j->requested + kDownloadPartSize <= available)
 			? (j - begin(sessions))
 			: -1;
 	}();
@@ -263,11 +268,14 @@ void DownloadManagerMtproto::requestSucceeded(
 		});
 		return;
 	}
+	const auto limit = WiredGram::TransferWindowLimit(
+		kMaxWaitedInSession,
+		{ api().session().isPremiumReal() });
 	if (amountAtRequestStart == data.maxWaitedAmount
-		&& data.maxWaitedAmount < kMaxWaitedInSession) {
+		&& data.maxWaitedAmount < limit) {
 		data.maxWaitedAmount = std::min(
 			data.maxWaitedAmount + kDownloadPartSize,
-			kMaxWaitedInSession);
+			limit);
 		DEBUG_LOG(("Download (%1,%2) increased max waited amount %3."
 			).arg(dcId
 			).arg(index

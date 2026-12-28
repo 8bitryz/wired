@@ -58,6 +58,25 @@ using WiredGram::SurfaceForAdFetchRpc;
 		: QString::fromUtf8(label) + u": expected true"_q;
 }
 
+[[nodiscard]] QString CheckTransferWindows() {
+	using WiredGram::TransferWindowLimit;
+	auto dir = QTemporaryDir();
+	if (!dir.isValid()) {
+		return u"failed to create temporary directory"_q;
+	}
+	auto settings = Settings(dir.filePath(u"settings.json"_q));
+	return ExpectTrue("transfer window opt-in",
+		settings.load().ok()
+		&& TransferWindowLimit(16, {}, settings) == 16
+		&& WiredGram::SetBoostTransfers(true, settings)
+		&& ReadLocalPremiumConfig(settings).boostTransfers
+		&& TransferWindowLimit(16, {}, settings) == 24
+		&& TransferWindowLimit(1024, {}, settings) == 1536
+		&& TransferWindowLimit(16, { true }, settings) == 16
+		&& WiredGram::SetBoostTransfers(false, settings)
+		&& TransferWindowLimit(16, {}, settings) == 16);
+}
+
 [[nodiscard]] QString CheckRecentStickers() {
 	using WiredGram::LocalRecentStickersLimit;
 	auto dir = QTemporaryDir();
@@ -491,6 +510,7 @@ using WiredGram::SurfaceForAdFetchRpc;
 
 int main() {
 	return Test::NamedChecks::Run({
+		{ "transfer_windows", &CheckTransferWindows },
 		{ "local_recent_stickers", &CheckRecentStickers },
 		{
 			"defaults_and_settings_round_trip",

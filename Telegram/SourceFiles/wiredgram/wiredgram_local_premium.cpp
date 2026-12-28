@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace WiredGram {
 namespace {
 
+constexpr auto kBoostTransfers = QStringView(u"boostTransfers");
 constexpr auto kMoreRecentStickers = QStringView(u"moreRecentStickers");
 constexpr auto kExtendedRecentLimit = 100;
 
@@ -23,6 +24,7 @@ constexpr auto kExtendedRecentLimit = 100;
 	const auto hideAds = section.value(kHideAdsAndPromosSettingKey);
 	return {
 		.moreRecentStickers = section.value(kMoreRecentStickers).toBool(),
+		.boostTransfers = section.value(kBoostTransfers).toBool(),
 		.hideAdsAndPromos = hideAds.isBool()
 			? hideAds.toBool()
 			: kHideAdsAndPromosDefault,
@@ -65,6 +67,24 @@ rpl::producer<bool> HideAdsAndPromosEnabledValue(const Settings &settings) {
 	) | rpl::map([](const LocalPremiumConfig &config) {
 		return config.hideAdsAndPromos;
 	}) | rpl::distinct_until_changed();
+}
+
+bool SetBoostTransfers(bool enabled, Settings &settings) {
+	return settings.setBool(
+		Settings::Section::LocalPremium,
+		kBoostTransfers.toString(),
+		enabled);
+}
+
+int TransferWindowLimit(
+		int nativeLimit,
+		AuthenticPremiumStatus status,
+		const Settings &settings) {
+	return ShouldApplyLocalPremiumGate(
+		status,
+		settings.boolValue(Settings::Section::LocalPremium, kBoostTransfers))
+		? nativeLimit + nativeLimit / 2
+		: nativeLimit;
 }
 
 bool SetMoreRecentStickers(bool enabled, Settings &settings) {
