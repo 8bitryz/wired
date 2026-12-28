@@ -1,0 +1,14 @@
+# Generate Material You palettes programmatically with vendored material-color-utilities
+
+**WiredGram** implements **Material You Theme** by vendoring Google's Apache-2.0 `material-color-utilities` C++ sources under `Telegram/ThirdParty/material-color-utilities/` (with its three non-test Abseil usages replaced by standard C++17 library equivalents for zero extra dependencies) and building a programmatic `style::palette` generator using `SchemeTonalSpot` and `MaterialDynamicColors` over upstream `tdesktop`'s finalized light and dark base palettes, followed by `Ui::EnsureBubblesReadable()`. Seed colors are resolved through thin native platform adapters (Linux/Unix XDG Desktop Portal `org.freedesktop.appearance` `accent-color` + `contrast` via `base::Platform::XDP`, Windows WinRT `UISettings`/DWM + `IDesktopWallpaper`/`SPI_GETDESKWALLPAPER`, macOS `NSColor.controlAccentColor` + `NSWorkspace.desktopImageURLForScreen:`) with wallpaper quantization (`QuantizeCelebi` + `RankedSuggestions`) off the main thread and a graceful fallback chain through `QPalette::Highlight` to **WiredGram**'s default green seed (`#66C28B`). Generating palettes programmatically over the base schema keeps all 587+ `colors.palette` keys aligned across upstream `tdesktop` upgrades, preserves semantic tokens (peer colors, file icons, Premium, Telegram Stars `credits*`, calls, bot buttons), and guarantees perceptual HCT/WCAG contrast across arbitrary hues.
+
+## Considered Options
+
+- **`materialgram`-style static `.tdesktop-theme` bundles + widened HSV `style::colorizer`**: Rejected because static theme archives already drift by 54–57 palette keys against `tdesktop` 7.5.4, single-hue HSV rotation breaks perceptual lightness and WCAG contrast (forcing high `lightnessMin` clamps and pastel-only presets), it cannot express distinct primary/secondary/tertiary/neutral tonal roles, and it provides no wallpaper seed extraction.
+- **Upstream `QPalette::Highlight` only (`Window::Theme::SystemAccentColor`)**: Rejected because Qt's `QPalette::Highlight` is inconsistent across desktop environments and cannot read OS contrast preferences or desktop wallpapers.
+
+## Consequences
+
+- **WiredGram** preserves Google's Apache-2.0 `LICENSE` and copyright headers in `Telegram/ThirdParty/material-color-utilities/` and maintains a standalone static CMake target (`cmake/external/material_color_utilities/`).
+- Desktop wallpaper extraction on Linux/Unix (GNOME GSettings via `cppgir`, KDE config) and macOS (`.heic`/`.mov`/App Sandbox) is strictly best-effort without requesting broad Flatpak/Snap filesystem permissions, degrading transparently to the OS accent or `#66C28B` fallback.
+- Because the palette generator and seed-resolution logic stay UI-free under `Telegram/SourceFiles/wiredgram/`, they can be covered by fast native unit tests (`test_named_checks.hpp`).
