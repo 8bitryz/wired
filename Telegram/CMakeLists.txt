@@ -2970,6 +2970,8 @@ PRIVATE
     window/themes/window_themes_generate_name.h
     wiredgram/wiredgram_deleted_archive_bridge.cpp
     wiredgram/wiredgram_deleted_archive_bridge.h
+    wiredgram/wiredgram_icon_pack_runtime.cpp
+    wiredgram/wiredgram_icon_pack_runtime.h
     apiwrap.cpp
     apiwrap.h
     config.h

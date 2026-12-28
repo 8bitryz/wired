@@ -90,44 +90,6 @@ wiredgram_add_unit_test(test_wiredgram_icon_seam
     FULL_LIBS
         desktop-app::lib_ui
 )
-if (WIREDGRAM_STANDALONE_TESTS)
-    target_sources(test_wiredgram_icon_seam
-    PRIVATE
-        ${telegram_loc}/lib_base/base/algorithm.cpp
-        ${telegram_loc}/lib_ui/ui/style/style_core_icon_mask_ops.cpp
-        ${telegram_loc}/lib_ui/ui/style/style_core_icon.cpp
-        ${telegram_loc}/lib_ui/ui/style/style_core_color.cpp
-        ${telegram_loc}/lib_ui/ui/image/svg_safety.cpp
-        ${src_loc}/wiredgram/tests/wiredgram_icon_seam_host_support.cpp
-    )
-    target_precompile_headers(test_wiredgram_icon_seam
-    PRIVATE
-        ${src_loc}/wiredgram/tests/wiredgram_icon_seam_pch.h
-    )
-    target_include_directories(test_wiredgram_icon_seam SYSTEM
-    PRIVATE
-        ${telegram_loc}/lib_ui
-        ${telegram_loc}/lib_crl
-        ${src_loc}/wiredgram/tests/stubs
-    )
-    if (TARGET Qt6::Svg)
-        target_compile_definitions(test_wiredgram_icon_seam PRIVATE WIREDGRAM_HAS_QT_SVG=1)
-        target_link_libraries(test_wiredgram_icon_seam PRIVATE Qt6::Svg)
-    else()
-        target_include_directories(test_wiredgram_icon_seam SYSTEM PRIVATE
-            ${src_loc}/wiredgram/tests/svg_stub
-        )
-    endif()
-elseif (NOT DESKTOP_APP_USE_PACKAGED
-    AND TARGET Qt${QT_VERSION_MAJOR}::QOffscreenIntegrationPlugin_init
-    AND TARGET Qt${QT_VERSION_MAJOR}::QOffscreenIntegrationPlugin)
-    target_link_libraries(test_wiredgram_icon_seam
-    PRIVATE
-        $<TARGET_OBJECTS:Qt${QT_VERSION_MAJOR}::QOffscreenIntegrationPlugin_init>
-        $<TARGET_FILE:Qt${QT_VERSION_MAJOR}::QOffscreenIntegrationPlugin>
-        desktop-app::external_qt
-    )
-endif()
 
 wiredgram_add_unit_test(test_wiredgram_icon_packs
     SOURCES
@@ -139,6 +101,66 @@ wiredgram_add_unit_test(test_wiredgram_icon_packs
         Qt6::Gui
         desktop-app::external_zlib
 )
+
+wiredgram_add_unit_test(test_wiredgram_icon_runtime
+    SOURCES
+        wiredgram/wiredgram_icon_pack_runtime.cpp
+        wiredgram/wiredgram_icon_pack_runtime.h
+        wiredgram/tests/test_wiredgram_icon_runtime.cpp
+    STANDALONE_LIBS
+        Qt6::Gui
+        Qt6::Widgets
+        ZLIB::ZLIB
+    FULL_LIBS
+        desktop-app::lib_ui
+        desktop-app::external_zlib
+)
+set_target_properties(test_wiredgram_icon_runtime PROPERTIES AUTORCC ON)
+target_sources(test_wiredgram_icon_runtime
+PRIVATE
+    ${src_loc}/../Resources/qrc/telegram/wiredgram_icon_packs.qrc
+)
+
+foreach(icon_test IN ITEMS test_wiredgram_icon_seam test_wiredgram_icon_runtime)
+    if (WIREDGRAM_STANDALONE_TESTS)
+        target_sources(${icon_test}
+        PRIVATE
+            ${telegram_loc}/lib_base/base/algorithm.cpp
+            ${telegram_loc}/lib_ui/ui/style/style_core_icon_mask_ops.cpp
+            ${telegram_loc}/lib_ui/ui/style/style_core_icon.cpp
+            ${telegram_loc}/lib_ui/ui/style/style_core_color.cpp
+            ${telegram_loc}/lib_ui/ui/image/svg_safety.cpp
+            ${src_loc}/wiredgram/tests/wiredgram_icon_seam_host_support.cpp
+        )
+        target_precompile_headers(${icon_test}
+        PRIVATE
+            ${src_loc}/wiredgram/tests/wiredgram_icon_seam_pch.h
+        )
+        target_include_directories(${icon_test} SYSTEM
+        PRIVATE
+            ${telegram_loc}/lib_ui
+            ${telegram_loc}/lib_crl
+            ${src_loc}/wiredgram/tests/stubs
+        )
+        if (TARGET Qt6::Svg)
+            target_compile_definitions(${icon_test} PRIVATE WIREDGRAM_HAS_QT_SVG=1)
+            target_link_libraries(${icon_test} PRIVATE Qt6::Svg)
+        else()
+            target_include_directories(${icon_test} SYSTEM PRIVATE
+                ${src_loc}/wiredgram/tests/svg_stub
+            )
+        endif()
+    elseif (NOT DESKTOP_APP_USE_PACKAGED
+        AND TARGET Qt${QT_VERSION_MAJOR}::QOffscreenIntegrationPlugin_init
+        AND TARGET Qt${QT_VERSION_MAJOR}::QOffscreenIntegrationPlugin)
+        target_link_libraries(${icon_test}
+        PRIVATE
+            $<TARGET_OBJECTS:Qt${QT_VERSION_MAJOR}::QOffscreenIntegrationPlugin_init>
+            $<TARGET_FILE:Qt${QT_VERSION_MAJOR}::QOffscreenIntegrationPlugin>
+            desktop-app::external_qt
+        )
+    endif()
+endforeach()
 
 wiredgram_add_unit_test(test_wiredgram_solar_pack
     SOURCES
