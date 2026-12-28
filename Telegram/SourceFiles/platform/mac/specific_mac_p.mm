@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_window.h"
 #include "platform/platform_integration.h"
 #include "platform/platform_specific.h"
+#include "wiredgram/wiredgram_profile_paths.h"
 
 #include <QtGui/QWindow>
 #include <QtWidgets/QApplication>
@@ -407,7 +408,9 @@ QString objc_documentsPath() {
 QString objc_appDataPath() {
 	NSURL *url = [[NSFileManager defaultManager] URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:nil];
 	if (url) {
-		return QString::fromUtf8([[url path] fileSystemRepresentation]) + '/' + AppName.utf16() + '/';
+		return WiredGram::PlatformAppDataPath(
+			WiredGram::PlatformKind::MacOS,
+			QString::fromUtf8([[url path] fileSystemRepresentation]));
 	}
 	return QString();
 }

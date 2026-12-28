@@ -83,6 +83,11 @@ wiredgram_add_unit_test(test_wiredgram_local_db
         tdesktop::wiredgram_sqlite
 )
 
+wiredgram_add_unit_test(test_wiredgram_profile_paths
+    SOURCES
+        wiredgram/tests/test_wiredgram_profile_paths.cpp
+)
+
 wiredgram_add_unit_test(test_wiredgram_settings
     SOURCES
         wiredgram/tests/test_wiredgram_settings.cpp

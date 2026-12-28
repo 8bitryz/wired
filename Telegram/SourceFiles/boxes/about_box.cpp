@@ -37,23 +37,32 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace {
 
 rpl::producer<TextWithEntities> Text1() {
-	return tr::lng_about_text1(
-		lt_api_link,
-		tr::lng_about_text1_api(tr::url(u"https://core.telegram.org/api"_q)),
-		tr::marked);
+	return tr::lng_about_text1_api(
+		tr::url(u"https://core.telegram.org/api"_q)
+	) | rpl::map([](TextWithEntities apiLink) {
+		auto result = tr::marked(
+			u"WiredGram is a custom fork of Telegram Desktop based on "_q);
+		result.append(std::move(apiLink));
+		result.append(u"."_q);
+		return result;
+	});
 }
 
 rpl::producer<TextWithEntities> Text2() {
-	return tr::lng_about_text2(
-		lt_gpl_link,
-		rpl::single(tr::link(
-			"GNU GPL",
-			"https://github.com/telegramdesktop/tdesktop/blob/master/LICENSE")),
-		lt_github_link,
-		rpl::single(tr::link(
-			"GitHub",
-			"https://github.com/telegramdesktop/tdesktop")),
-		tr::marked);
+	auto result = tr::marked(u"This software is licensed under "_q);
+	result.append(tr::link(
+		u"GNU GPL v3"_q,
+		u"https://github.com/batyka2001/tdesktop/blob/dev/LICENSE"_q));
+	result.append(u" with the "_q);
+	result.append(tr::link(
+		u"OpenSSL linking exception"_q,
+		u"https://github.com/batyka2001/tdesktop/blob/dev/LEGAL"_q));
+	result.append(u".\nSource code is available on "_q);
+	result.append(tr::link(
+		u"GitHub"_q,
+		u"https://github.com/batyka2001/tdesktop"_q));
+	result.append(u"."_q);
+	return rpl::single(std::move(result));
 }
 
 rpl::producer<TextWithEntities> Text3() {
@@ -66,7 +75,7 @@ rpl::producer<TextWithEntities> Text3() {
 } // namespace
 
 void AboutBox(not_null<Ui::GenericBox*> box) {
-	box->setTitle(u"Telegram Desktop"_q);
+	box->setTitle(AppName.utf16());
 
 	auto layout = box->verticalLayout();
 
@@ -108,7 +117,7 @@ void AboutBox(not_null<Ui::GenericBox*> box) {
 			box->getDelegate()->show(
 				Ui::MakeInformBox(
 					"The link to the current private alpha "
-					"version of Telegram Desktop was copied "
+					"version of WiredGram was copied "
 					"to the clipboard."));
 		} else {
 			File::OpenUrl(Core::App().changelogLink());

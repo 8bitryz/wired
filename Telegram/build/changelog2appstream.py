@@ -64,9 +64,9 @@ def update_metadata(metadata_path, changelog, max_items=None):
     metadata.write(metadata_path, encoding="utf-8", xml_declaration=True)
 
 def main():
-    ap = argparse.ArgumentParser("Parse Telegram changelog")
+    ap = argparse.ArgumentParser("Parse WiredGram changelog")
     ap.add_argument("-c", "--changelog-path", default="changelog.txt")
-    ap.add_argument("-m", "--metadata-path", default="lib/xdg/org.telegram.desktop.metainfo.xml")
+    ap.add_argument("-m", "--metadata-path", default="lib/xdg/io.github.batyka2001.wiredgram.metainfo.xml")
     ap.add_argument("-n", "--num-releases", type=int, default=None)
     args = ap.parse_args()
     update_metadata(args.metadata_path,
