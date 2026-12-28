@@ -203,6 +203,15 @@ wiredgram_add_unit_test(test_wiredgram_settings
         wiredgram/tests/test_wiredgram_settings.cpp
 )
 
+wiredgram_add_unit_test(test_wiredgram_wallpaper_seed
+    SOURCES
+        wiredgram/tests/test_wiredgram_wallpaper_seed.cpp
+    STANDALONE_LIBS
+        Qt6::Gui
+    FULL_LIBS
+        Qt6::Gui
+)
+
 add_custom_target(wiredgram_tests
     DEPENDS ${WIREDGRAM_TEST_TARGETS}
 )

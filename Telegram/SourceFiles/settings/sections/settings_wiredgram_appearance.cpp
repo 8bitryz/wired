@@ -515,6 +515,30 @@ void BuildMaterialYouSection(SectionBuilder &builder) {
 		},
 	});
 
+	auto wallpaperModeShown = materialYou.settings().sourceValue(
+	) | rpl::map([](SeedSource source) {
+		return source == SeedSource::DesktopWallpaper;
+	});
+	builder.scope([&] {
+		builder.addButton({
+			.id = u"wiredgram/appearance/material_you/refresh_wallpaper"_q,
+			.title = tr::lng_settings_wiredgram_material_you_refresh_wallpaper(),
+			.st = &st::settingsButtonNoIcon,
+			.onClick = [] {
+				Core::App().materialYou().refreshFromWallpaper();
+			},
+			.keywords = {
+				u"wiredgram"_q,
+				u"material you"_q,
+				u"wallpaper"_q,
+				u"desktop wallpaper"_q,
+				u"refresh"_q,
+				u"extract"_q,
+				u"seed"_q,
+			},
+		});
+	}, std::move(wallpaperModeShown));
+
 	auto customModeShown = materialYou.settings().sourceValue(
 	) | rpl::map([](SeedSource source) {
 		return source == SeedSource::CustomColor;

@@ -9759,6 +9759,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_wiredgram_material_you_source" = "Seed Source";
 "lng_settings_wiredgram_material_you_source_system" = "System accent";
 "lng_settings_wiredgram_material_you_source_wallpaper" = "Desktop wallpaper";
+"lng_settings_wiredgram_material_you_refresh_wallpaper" = "Refresh from wallpaper";
 "lng_settings_wiredgram_material_you_source_custom" = "Custom color";
 "lng_settings_wiredgram_material_you_presets" = "Color Presets";
 "lng_settings_wiredgram_material_you_custom_color" = "Choose custom color";

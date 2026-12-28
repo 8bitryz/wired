@@ -84,6 +84,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wiredgram/wiredgram_material_you_controller.h"
 #include "wiredgram/wiredgram_os_appearance.h"
 #include "wiredgram/wiredgram_settings.h"
+#include "wiredgram/wiredgram_wallpaper_seed.h"
 #include "ui/widgets/tooltip.h"
 #include "ui/gl/gl_detection.h"
 #include "ui/text/text.h"
@@ -651,7 +652,8 @@ void Application::ensureMaterialYou() const {
 		_private->materialYouController
 			= std::make_unique<WiredGram::MaterialYou::MaterialYouController>(
 				*_private->materialYouAppearance,
-				std::make_unique<ApplicationMaterialYouHost>());
+				std::make_unique<ApplicationMaterialYouHost>(),
+				std::make_unique<WiredGram::MaterialYou::WallpaperSeedService>());
 	}
 }
 
@@ -921,6 +923,9 @@ bool Application::eventFilter(QObject *object, QEvent *e) {
 	case QEvent::ApplicationActivate: {
 		if (object == QCoreApplication::instance()) {
 			updateNonIdle();
+			if (_private->materialYouController) {
+				_private->materialYouController->recheckWallpaperOnActivate();
+			}
 		}
 	} break;
 

@@ -44,6 +44,8 @@ set(wiredgram_core_sources
     wiredgram/wiredgram_registration_date.h
     wiredgram/wiredgram_settings.cpp
     wiredgram/wiredgram_settings.h
+    wiredgram/wiredgram_wallpaper_seed.cpp
+    wiredgram/wiredgram_wallpaper_seed.h
 )
 
 if (WIREDGRAM_STANDALONE_TESTS)
@@ -53,6 +55,7 @@ if (WIREDGRAM_STANDALONE_TESTS)
     target_sources(wiredgram_core
     PRIVATE
         "${src_loc}/wiredgram/wiredgram_os_appearance_stub.cpp"
+        "${src_loc}/wiredgram/wiredgram_wallpaper_seed_stub.cpp"
     )
     target_include_directories(wiredgram_core
     PUBLIC
@@ -62,6 +65,7 @@ if (WIREDGRAM_STANDALONE_TESTS)
     PUBLIC
         wiredgram_standalone_base
     PRIVATE
+        Qt6::Gui
         tdesktop::wiredgram_sqlite
         tdesktop::lib_material_color_utilities
         ZLIB::ZLIB
@@ -71,11 +75,13 @@ else()
     nice_target_sources(wiredgram_core ${src_loc}
     PRIVATE
         ${wiredgram_core_sources}
+        wiredgram/wiredgram_wallpaper_seed_crl.cpp
     )
     if (WIN32)
         nice_target_sources(wiredgram_core ${src_loc}
         PRIVATE
             wiredgram/wiredgram_os_appearance_win.cpp
+            wiredgram/wiredgram_wallpaper_seed_win.cpp
         )
         target_link_libraries(wiredgram_core
         PRIVATE
@@ -85,6 +91,7 @@ else()
         nice_target_sources(wiredgram_core ${src_loc}
         PRIVATE
             wiredgram/wiredgram_os_appearance_mac.mm
+            wiredgram/wiredgram_wallpaper_seed_mac.mm
         )
         target_link_libraries(wiredgram_core
         PRIVATE
@@ -94,6 +101,7 @@ else()
         nice_target_sources(wiredgram_core ${src_loc}
         PRIVATE
             wiredgram/wiredgram_os_appearance_linux.cpp
+            wiredgram/wiredgram_wallpaper_seed_linux.cpp
         )
         target_link_libraries(wiredgram_core
         PRIVATE
