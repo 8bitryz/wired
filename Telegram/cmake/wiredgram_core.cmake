@@ -14,6 +14,8 @@ set(wiredgram_core_sources
     wiredgram/wiredgram_account_safety.h
     wiredgram/wiredgram_files.cpp
     wiredgram/wiredgram_files.h
+    wiredgram/wiredgram_ghost_mode.cpp
+    wiredgram/wiredgram_ghost_mode.h
     wiredgram/wiredgram_local_database.cpp
     wiredgram/wiredgram_local_database.h
     wiredgram/wiredgram_material_you_palette.cpp

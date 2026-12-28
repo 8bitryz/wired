@@ -13,6 +13,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 class ApiWrap;
 class PeerData;
 
+namespace Main {
+class Session;
+} // namespace Main
+
 namespace Api {
 
 // The server drops an event older than this.
@@ -103,6 +107,7 @@ private:
 	void finished();
 	void dropAged();
 
+	const not_null<Main::Session*> _session;
 	MTP::Sender _api;
 	rpl::event_stream<> _flushRequests;
 	base::flat_map<

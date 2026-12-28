@@ -29,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "storage/storage_account.h"
 #include "ui/layers/show.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 namespace Data {
 namespace {
@@ -1283,11 +1284,15 @@ void Stories::markAsRead(FullStoryId id, bool viewed) {
 	}
 	const auto story = *maybeStory;
 	const auto expired = story->expired();
-	if (expired && story->inProfile()) {
+	const auto &ghost = _owner->session().wiredgramGhost();
+	if (expired && story->inProfile() && !ghost.shouldSuppressStoryViewIncrement()) {
 		_incrementViewsPending[id.peer].emplace(id.story);
 		if (!_incrementViewsTimer.isActive()) {
 			_incrementViewsTimer.callOnce(kIncrementViewsDelay);
 		}
+	}
+	if (ghost.shouldSuppressStoryRead()) {
+		return;
 	}
 	if (!bumpReadTill(id.peer, id.story)
 		|| (expired && !_all.contains(id.peer))) {
@@ -1459,6 +1464,10 @@ void Stories::toggleHidden(
 void Stories::sendMarkAsReadRequest(
 		not_null<PeerData*> peer,
 		StoryId tillId) {
+	if (_owner->session().wiredgramGhost().shouldSuppressStoryRead()) {
+		checkQuitPreventFinished();
+		return;
+	}
 	const auto peerId = peer->id;
 	_markReadRequests.emplace(peerId);
 	const auto finish = [=] {
@@ -1488,6 +1497,11 @@ void Stories::checkQuitPreventFinished() {
 
 void Stories::sendMarkAsReadRequests() {
 	_markReadTimer.cancel();
+	if (_owner->session().wiredgramGhost().shouldSuppressStoryRead()) {
+		_markReadPending.clear();
+		checkQuitPreventFinished();
+		return;
+	}
 	for (auto i = begin(_markReadPending); i != end(_markReadPending);) {
 		const auto [peerId, tillId] = *i;
 		if (_markReadRequests.contains(peerId)) {
@@ -1500,6 +1514,12 @@ void Stories::sendMarkAsReadRequests() {
 }
 
 void Stories::sendIncrementViewsRequests() {
+	if (_owner->session().wiredgramGhost().shouldSuppressStoryViewIncrement()) {
+		_incrementViewsTimer.cancel();
+		_incrementViewsPending.clear();
+		checkQuitPreventFinished();
+		return;
+	}
 	if (_incrementViewsPending.empty()) {
 		return;
 	}
@@ -2336,6 +2356,15 @@ void Stories::togglePinnedList(
 }
 
 bool Stories::isQuitPrevent() {
+	const auto &ghost = _owner->session().wiredgramGhost();
+	if (ghost.shouldSuppressStoryRead()) {
+		_markReadTimer.cancel();
+		_markReadPending.clear();
+	}
+	if (ghost.shouldSuppressStoryViewIncrement()) {
+		_incrementViewsTimer.cancel();
+		_incrementViewsPending.clear();
+	}
 	if (!_markReadPending.empty()) {
 		sendMarkAsReadRequests();
 	}

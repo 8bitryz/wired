@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_message_reactions.h"
 
 #include "api/api_global_privacy.h"
+#include "api/api_updates.h"
 #include "apiwrap.h"
 #include "base/call_delayed.h"
 #include "base/timer_rpl.h"
@@ -1502,6 +1503,7 @@ void Reactions::send(not_null<HistoryItem*> item, bool addToRecent) {
 	)).done([=](const MTPUpdates &result) {
 		_sentRequests.remove(id);
 		_owner->session().api().applyUpdates(result);
+		_owner->session().updates().notifyGhostOnlineActivity();
 	}).fail([=](const MTP::Error &error) {
 		_sentRequests.remove(id);
 	}).send();

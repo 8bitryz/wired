@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_helpers.h"
 #include "iv/iv_rich_page.h"
 #include "main/main_session.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 namespace {
 
@@ -339,14 +340,17 @@ void HistoryStreamedDrafts::requestStop(MsgId rootId) {
 		return;
 	}
 	const auto topMsgId = _drafts.find(*randomId)->second.topMsgId;
-	_history->session().api().request(MTPmessages_SetTyping(
-		MTP_flags(topMsgId
-			? MTPmessages_SetTyping::Flag::f_top_msg_id
-			: MTPmessages_SetTyping::Flag(0)),
-		_history->peer->input(),
-		MTP_int(topMsgId),
-		MTP_sendMessageStopDraftAction(MTP_long(*randomId))
-	)).send();
+	if (!_history->session().wiredgramGhost().shouldSuppressStreamedDraft(
+			_history->peer->id.value)) {
+		_history->session().api().request(MTPmessages_SetTyping(
+			MTP_flags(topMsgId
+				? MTPmessages_SetTyping::Flag::f_top_msg_id
+				: MTPmessages_SetTyping::Flag(0)),
+			_history->peer->input(),
+			MTP_int(topMsgId),
+			MTP_sendMessageStopDraftAction(MTP_long(*randomId))
+		)).send();
+	}
 	applyStop(*randomId);
 }
 

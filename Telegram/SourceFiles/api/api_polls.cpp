@@ -343,6 +343,7 @@ void Polls::sendVotes(
 			}
 		}
 		_session->updates().applyUpdates(result);
+		_session->updates().notifyGhostOnlineActivity();
 	}).fail([=](const MTP::Error &error) {
 		_pollVotesRequestIds.erase(itemId);
 		hideSending();

@@ -67,6 +67,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_lock_widgets.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
+#include "wiredgram/wiredgram_settings.h"
 
 #include "styles/style_layers.h"
 
@@ -109,6 +111,10 @@ Session::Session(
 : _userId(user.c_user().vid())
 , _account(account)
 , _settings(std::move(settings))
+, _wiredgramGhost(std::make_unique<WiredGram::GhostModePolicy>(
+	WiredGram::Settings::Global(),
+	_userId.bare,
+	local().wiredgramDatabase()))
 , _changes(std::make_unique<Data::Changes>(this))
 , _api(std::make_unique<ApiWrap>(this))
 , _updates(std::make_unique<Api::Updates>(this))
@@ -326,6 +332,7 @@ QByteArray Session::validTmpPassword() const {
 void Session::finishLogout() {
 	Wallet::CloseWallet(this);
 	unlockTerms();
+	_wiredgramGhost->clearLocalState();
 	data().stories().drafts().clear();
 	data().stories().editSources().clear();
 	data().clear();

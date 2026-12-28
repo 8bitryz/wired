@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/timer.h"
 #include "data/data_pts_waiter.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 class ApiWrap;
 class History;
@@ -45,6 +46,7 @@ public:
 	[[nodiscard]] int32 pts() const;
 
 	void updateOnline(crl::time lastNonIdleTime = 0);
+	void notifyGhostOnlineActivity();
 	[[nodiscard]] bool isIdle() const;
 	[[nodiscard]] rpl::producer<bool> isIdleValue() const;
 	void checkIdleFinish(crl::time lastNonIdleTime = 0);
@@ -102,6 +104,10 @@ private:
 		const MTPupdates_ChannelDifference &result);
 
 	void updateOnline(crl::time lastNonIdleTime, bool gotOtherOffline);
+	void setupGhostMode();
+	void sendGhostForceOffline();
+	void runGhostOfflineTick();
+	void rescheduleGhostOfflineTimer(int64 delayMs);
 	void sendPing();
 	void getDifferenceByPts();
 	void getDifferenceAfterFail();
@@ -221,7 +227,10 @@ private:
 		base::flat_map<PeerId, crl::time>> _pendingSpeakingCallParticipants;
 
 	mtpRequestId _onlineRequest = 0;
+	mtpRequestId _ghostOfflineRequest = 0;
 	base::Timer _idleFinishTimer;
+	base::Timer _ghostOfflineTimer;
+	WiredGram::GhostOfflineScheduler _ghostOfflineScheduler;
 	crl::time _lastSetOnline = 0;
 	bool _lastWasOnline = false;
 	rpl::variable<bool> _isIdle = false;

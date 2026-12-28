@@ -29,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "ui/text/text_custom_emoji.h"
 #include "ui/text/text_utilities.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_dialogs.h"
 
@@ -420,9 +421,22 @@ void ForumTopic::applyTopic(const MTPDforumTopic &data) {
 			}, [](const MTPDdraftMessageEmpty&) {});
 		}
 
+		const auto serverReadTill = data.vread_inbox_max_id().v;
+		const auto effectiveReadTill = session().wiredgramGhost()
+			.reconcileReadWatermark(
+				peer()->id.value,
+				WiredGram::GhostModePolicy::TopicKey(_rootId.bare),
+				serverReadTill);
 		_replies->setInboxReadTill(
-			data.vread_inbox_max_id().v,
+			serverReadTill,
 			data.vunread_count().v);
+		if (effectiveReadTill > serverReadTill) {
+			_replies->setInboxReadTill(
+				MsgId(effectiveReadTill),
+				(data.vtop_message().v <= effectiveReadTill)
+					? std::optional<int>(0)
+					: std::optional<int>());
+		}
 		_replies->setOutboxReadTill(data.vread_outbox_max_id().v);
 		applyTopicTopMessage(data.vtop_message().v);
 		unreadMentions().setCount(data.vunread_mentions_count().v);

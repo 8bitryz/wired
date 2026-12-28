@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_histories.h"
 
 #include "api/api_text_entities.h"
+#include "api/api_updates.h"
 #include "apiwrap.h"
 #include "base/random.h"
 #include "base/unixtime.h"
@@ -35,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/iv_rich_page.h"
 #include "main/main_session.h"
 #include "window/notifications_manager.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 namespace Data {
 namespace {
@@ -753,9 +755,38 @@ void Histories::sendReadRequests() {
 void Histories::sendReadRequest(not_null<History*> history, State &state) {
 	Expects(state.willReadTill > state.sentReadTill);
 
+	auto &ghost = session().wiredgramGhost();
+	const auto peerId = history->peer->id.value;
+	if (ghost.shouldSuppressReadHistory(peerId, true)) {
+		const auto tillId = base::take(state.willReadTill);
+		state.willReadWhen = 0;
+		ghost.recordReadWatermark(
+			peerId,
+			WiredGram::GhostModePolicy::kDialogTopicId,
+			tillId.bare,
+			base::unixtime::now());
+		history->setInboxReadTill(tillId);
+		if (const auto stillUnread = history->countStillUnreadLocal(tillId)) {
+			history->setUnreadCount(*stillUnread);
+		} else if (const auto last = history->lastServerMessage()) {
+			if (last->id <= tillId) {
+				history->setUnreadCount(0);
+			}
+		}
+		history->validateMonoAndForumUnread(tillId);
+		history->updateChatListEntry();
+		checkEmptyState(history);
+		return;
+	}
+
 	const auto tillId = state.sentReadTill = base::take(state.willReadTill);
 	state.willReadWhen = 0;
 	state.sentReadDone = false;
+	ghost.reconcileReadWatermark(
+		peerId,
+		WiredGram::GhostModePolicy::kDialogTopicId,
+		tillId.bare);
+	session().updates().notifyGhostOnlineActivity();
 	DEBUG_LOG(("Reading: sending request now with till %1."
 		).arg(tillId.bare));
 	sendRequest(history, RequestType::ReadInbox, [=](Fn<void()> finish) {

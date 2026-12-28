@@ -125,6 +125,13 @@ wiredgram_add_unit_test(test_wiredgram_account_safety
         wiredgram/tests/test_wiredgram_account_safety.cpp
 )
 
+wiredgram_add_unit_test(test_wiredgram_ghost_mode
+    SOURCES
+        wiredgram/tests/test_wiredgram_ghost_mode.cpp
+    EXTRA_LIBS
+        tdesktop::wiredgram_sqlite
+)
+
 wiredgram_add_unit_test(test_wiredgram_local_db
     SOURCES
         wiredgram/tests/test_wiredgram_local_db.cpp

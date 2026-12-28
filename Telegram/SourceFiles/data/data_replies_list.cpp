@@ -7,7 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_replies_list.h"
 
+#include "api/api_updates.h"
 #include "apiwrap.h"
+#include "base/unixtime.h"
 #include "core/application.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
@@ -23,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "window/notifications_manager.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 namespace Data {
 namespace {
@@ -971,10 +974,25 @@ void RepliesList::sendReadTillRequest() {
 	const auto api = &_history->session().api();
 	api->request(base::take(_readRequestId)).cancel();
 
+	const auto tillId = computeInboxReadTillFull();
+	auto &ghost = _history->session().wiredgramGhost();
+	const auto peerId = _history->peer->id.value;
+	const auto topicKey = WiredGram::GhostModePolicy::TopicKey(_rootId.bare);
+	if (ghost.shouldSuppressReadDiscussion(peerId, true)) {
+		ghost.recordReadWatermark(
+			peerId,
+			topicKey,
+			tillId.bare,
+			base::unixtime::now());
+		return;
+	}
+	ghost.reconcileReadWatermark(peerId, topicKey, tillId.bare);
+	_history->session().updates().notifyGhostOnlineActivity();
+
 	_readRequestId = api->request(MTPmessages_ReadDiscussion(
 		_history->peer->input(),
 		MTP_int(_rootId),
-		MTP_int(computeInboxReadTillFull())
+		MTP_int(tillId)
 	)).done(crl::guard(this, [=] {
 		_readRequestId = 0;
 		reloadUnreadCountIfNeeded();

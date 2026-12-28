@@ -12,6 +12,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/unixtime.h"
 #include "core/application.h"
 #include "data/data_peer.h"
+#include "main/main_session.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 namespace Api {
 namespace {
@@ -66,7 +68,8 @@ QString RecommendationRoleString(RecommendationRole role) {
 }
 
 ReadMetrics::ReadMetrics(not_null<ApiWrap*> api)
-: _api(&api->instance())
+: _session(&api->session())
+, _api(&api->instance())
 , _timer([=] { send(); })
 , _ageTimer([=] { dropAged(); }) {
 }
@@ -74,6 +77,10 @@ ReadMetrics::ReadMetrics(not_null<ApiWrap*> api)
 void ReadMetrics::add(
 		not_null<PeerData*> peer,
 		FinalizedReadMetric metric) {
+	if (_session->wiredgramGhost().shouldSuppressReadMetrics(
+			peer->id.value)) {
+		return;
+	}
 	_pending[peer].push_back(metric);
 	if (!_timer.isActive()) {
 		_timer.callOnce(kSendTimeout);
@@ -97,6 +104,11 @@ void ReadMetrics::send() {
 		return;
 	}
 	for (auto i = _pending.begin(); i != _pending.end();) {
+		if (_session->wiredgramGhost().shouldSuppressReadMetrics(
+				i->first->id.value)) {
+			i = _pending.erase(i);
+			continue;
+		}
 		if (_requests.contains(i->first)) {
 			++i;
 			continue;

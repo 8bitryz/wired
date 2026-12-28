@@ -89,6 +89,10 @@ namespace Wallet {
 class Session;
 } // namespace Wallet
 
+namespace WiredGram {
+class GhostModePolicy;
+} // namespace WiredGram
+
 namespace Main {
 
 class Account;
@@ -227,6 +231,9 @@ public:
 	[[nodiscard]] SessionSettings &settings() const {
 		return *_settings;
 	}
+	[[nodiscard]] WiredGram::GhostModePolicy &wiredgramGhost() const {
+		return *_wiredgramGhost;
+	}
 	[[nodiscard]] SendAsPeers &sendAsPeers() const {
 		return *_sendAsPeers;
 	}
@@ -322,6 +329,7 @@ private:
 	const not_null<Account*> _account;
 
 	const std::unique_ptr<SessionSettings> _settings;
+	const std::unique_ptr<WiredGram::GhostModePolicy> _wiredgramGhost;
 	const std::unique_ptr<Data::Changes> _changes;
 	const std::unique_ptr<ApiWrap> _api;
 	const std::unique_ptr<Api::Updates> _updates;

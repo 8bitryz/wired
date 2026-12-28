@@ -82,6 +82,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wallet/wallet_transfer_messages.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 namespace Api {
 namespace {
@@ -268,8 +269,13 @@ Updates::Updates(not_null<Main::Session*> session)
 , _bySeqTimer([=] { getDifference(); })
 , _byMinChannelTimer([=] { getDifference(); })
 , _failDifferenceTimer([=] { getDifferenceAfterFail(); })
-, _idleFinishTimer([=] { checkIdleFinish(); }) {
+, _idleFinishTimer([=] { checkIdleFinish(); })
+, _ghostOfflineTimer([=] { runGhostOfflineTick(); }) {
 	_ptsWaiter.setRequesting(true);
+
+	crl::on_main(session, [=] {
+		setupGhostMode();
+	});
 
 	session->account().mtpUpdates(
 	) | rpl::on_next([=](const MTPUpdates &updates) {
@@ -809,6 +815,7 @@ void Updates::getDifference() {
 	_getDifferenceTimeAfterFail = 0;
 
 	_ptsWaiter.setRequesting(true);
+	_ghostOfflineScheduler.noteDifferenceActivity(crl::now());
 
 	api().request(MTPupdates_GetDifference(
 		MTP_flags(0),
@@ -1133,7 +1140,8 @@ void Updates::updateOnline(crl::time lastNonIdleTime, bool gotOtherOffline) {
 	});
 
 	const auto &config = _session->serverConfig();
-	bool isOnline = Core::App().hasActiveWindow(&session());
+	bool isOnline = _session->wiredgramGhost().effectiveOnlineStatus(
+		Core::App().hasActiveWindow(&session()));
 	int updateIn = config.onlineUpdatePeriod;
 	Assert(updateIn >= 0);
 	if (isOnline) {
@@ -1193,6 +1201,110 @@ void Updates::updateOnline(crl::time lastNonIdleTime, bool gotOtherOffline) {
 		Assert(updateIn >= 0);
 	}
 	_onlineTimer.callOnce(updateIn);
+}
+
+void Updates::setupGhostMode() {
+	auto &ghost = _session->wiredgramGhost();
+	const auto previousForceOffline = _lifetime.make_state<bool>(
+		ghost.shouldForceOffline());
+
+	ghost.stateValue(
+	) | rpl::on_next([=](const WiredGram::GhostModeState &state) {
+		updateOnline();
+		const auto enabledForceOffline = state.forceOffline
+			&& !(*previousForceOffline);
+		*previousForceOffline = state.forceOffline;
+		if (enabledForceOffline) {
+			notifyGhostOnlineActivity();
+		} else {
+			runGhostOfflineTick();
+		}
+	}, _lifetime);
+
+	_session->data().newItemAdded(
+	) | rpl::on_next([=](not_null<HistoryItem*> item) {
+		if (item->out() && item->isRegular()) {
+			notifyGhostOnlineActivity();
+		}
+	}, _lifetime);
+
+	_session->data().itemIdChanged(
+	) | rpl::on_next([=](Data::Session::IdChange change) {
+		if (const auto item = _session->data().message(change.newId)) {
+			if (item->out() && item->isRegular()) {
+				notifyGhostOnlineActivity();
+			}
+		}
+	}, _lifetime);
+}
+
+void Updates::notifyGhostOnlineActivity() {
+	const auto &ghost = _session->wiredgramGhost();
+	if (!ghost.shouldForceOffline()) {
+		return;
+	}
+	const auto now = crl::now();
+	if (_ghostOfflineScheduler.onOnlineActivityTriggered(now, true)) {
+		sendGhostForceOffline();
+	}
+	runGhostOfflineTick();
+}
+
+void Updates::sendGhostForceOffline() {
+	if (Core::Quitting()) {
+		return;
+	}
+	api().request(base::take(_onlineRequest)).cancel();
+	api().request(base::take(_ghostOfflineRequest)).cancel();
+
+	const auto now = crl::now();
+	_lastWasOnline = false;
+	_lastSetOnline = now;
+	_ghostOfflineRequest = api().request(MTPaccount_UpdateStatus(
+		MTP_bool(true)
+	)).done(crl::guard(_session, [=] {
+		_ghostOfflineRequest = 0;
+	})).fail(crl::guard(_session, [=] {
+		_ghostOfflineRequest = 0;
+	})).send();
+
+	const auto self = session().user();
+	self->updateLastseen(Data::LastseenStatus::OnlineTill(
+		base::unixtime::now() - 1));
+	session().changes().peerUpdated(
+		self,
+		Data::PeerUpdate::Flag::OnlineStatus);
+}
+
+void Updates::runGhostOfflineTick() {
+	const auto &ghost = _session->wiredgramGhost();
+	const auto now = crl::now();
+	const auto serverReportsOnline = _session->user()->lastseen().isOnline(
+		base::unixtime::now());
+	const auto windowActive = Core::App().hasActiveWindow(_session);
+	const auto tick = _ghostOfflineScheduler.tick(
+		now,
+		ghost.shouldForceOffline(),
+		ghost.shouldPollOfflineUpdates(),
+		serverReportsOnline,
+		windowActive,
+		_ptsWaiter.inited(),
+		requestingDifference());
+	if (tick.sendOfflineNow) {
+		sendGhostForceOffline();
+	}
+	if (tick.pollDifferenceNow) {
+		getDifference();
+	}
+	rescheduleGhostOfflineTimer(tick.nextWakeDelayMs);
+}
+
+void Updates::rescheduleGhostOfflineTimer(int64 delayMs) {
+	if (delayMs > 0) {
+		_ghostOfflineTimer.callOnce(crl::time(delayMs));
+	} else {
+		_ghostOfflineTimer.cancel();
+	}
 }
 
 void Updates::checkIdleFinish(crl::time lastNonIdleTime) {
@@ -2292,6 +2404,7 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 			} else if (d.vstatus().type() == mtpc_userStatusOnline) {
 				cSetOtherOnline(
 					d.vstatus().c_userStatusOnline().vexpires().v);
+				notifyGhostOnlineActivity();
 			}
 		}
 	} break;

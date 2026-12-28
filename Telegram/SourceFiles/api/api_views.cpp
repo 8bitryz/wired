@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "main/main_session.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 namespace Api {
 namespace {
@@ -94,10 +95,12 @@ void ViewsManager::viewsIncrement() {
 		for (const auto &msgId : i->second) {
 			ids.push_back(MTP_int(msgId));
 		}
+		const auto increment = _session->wiredgramGhost()
+			.shouldIncrementChannelViews(i->first->id.value);
 		const auto requestId = _api.request(MTPmessages_GetMessagesViews(
 			i->first->input(),
 			MTP_vector<MTPint>(ids),
-			MTP_bool(true)
+			MTP_bool(increment)
 		)).done([=](
 				const MTPmessages_MessageViews &result,
 				mtpRequestId requestId) {

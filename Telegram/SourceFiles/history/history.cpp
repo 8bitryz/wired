@@ -80,6 +80,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/painter.h" // remove when History::paintUserpic accepts QPainter
 #include "window/notifications_manager.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_dialogs.h"
 
@@ -3563,6 +3564,23 @@ void History::applyDialog(
 		data.vread_inbox_max_id().v,
 		data.vread_outbox_max_id().v);
 	applyDialogTopMessage(data.vtop_message().v);
+	const auto serverReadTill = data.vread_inbox_max_id().v;
+	const auto effectiveReadTill = session().wiredgramGhost()
+		.reconcileReadWatermark(
+			peer->id.value,
+			WiredGram::GhostModePolicy::kDialogTopicId,
+			serverReadTill);
+	if (effectiveReadTill > serverReadTill && !skipUnreadUpdate()) {
+		const auto tillId = MsgId(effectiveReadTill);
+		if (tillId > inboxReadTillId()) {
+			setInboxReadTill(tillId);
+		}
+		if (const auto stillUnread = countStillUnreadLocal(tillId)) {
+			setUnreadCount(*stillUnread);
+		} else if (data.vtop_message().v <= effectiveReadTill) {
+			setUnreadCount(0);
+		}
+	}
 	setUnreadMark(data.is_unread_mark());
 	peer->setSpamMarked(data.is_spam());
 	unreadMentions().setCount(data.vunread_mentions_count().v);

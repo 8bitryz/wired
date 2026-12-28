@@ -8,7 +8,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_saved_sublist.h"
 
 #include "api/api_unread_things.h"
+#include "api/api_updates.h"
 #include "apiwrap.h"
+#include "base/unixtime.h"
 #include "core/application.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
@@ -26,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_unread_things.h"
 #include "main/main_session.h"
 #include "window/notifications_manager.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include <QtGui/QPainter>
 
@@ -658,7 +661,23 @@ void SavedSublist::sendReadTillRequest() {
 	const auto api = &_parent->session().api();
 	api->request(base::take(_readRequestId)).cancel();
 
-	_sentReadTill = computeInboxReadTillFull();
+	const auto tillId = computeInboxReadTillFull();
+	auto &ghost = _parent->session().wiredgramGhost();
+	const auto peerId = parentChat->id.value;
+	const auto sublistKey = WiredGram::GhostModePolicy::SublistKey(
+		sublistPeer()->id.value);
+	if (ghost.shouldSuppressReadSavedSublist(peerId, true)) {
+		ghost.recordReadWatermark(
+			peerId,
+			sublistKey,
+			tillId.bare,
+			base::unixtime::now());
+		return;
+	}
+	ghost.reconcileReadWatermark(peerId, sublistKey, tillId.bare);
+	_parent->session().updates().notifyGhostOnlineActivity();
+
+	_sentReadTill = tillId;
 	_readRequestId = api->request(MTPmessages_ReadSavedHistory(
 		parentChat->input(),
 		sublistPeer()->input(),
@@ -718,10 +737,30 @@ void SavedSublist::applyMonoforumDialog(
 		}
 	}
 
+	const auto serverReadTill = data.vread_inbox_max_id().v;
+	auto effectiveReadTill = int64(serverReadTill);
+	auto suppressRead = false;
+	if (const auto parent = parentChat()) {
+		auto &ghost = session().wiredgramGhost();
+		effectiveReadTill = ghost.reconcileReadWatermark(
+			parent->id.value,
+			WiredGram::GhostModePolicy::SublistKey(sublistPeer()->id.value),
+			serverReadTill);
+		suppressRead = ghost.shouldSuppress(
+			WiredGram::GhostVector::ReadSavedSublist,
+			parent->id.value);
+	}
 	setInboxReadTill(
-		data.vread_inbox_max_id().v,
+		serverReadTill,
 		data.vunread_count().v);
-	if (!unreadCountKnown() && !_readRequestId) {
+	if (effectiveReadTill > serverReadTill) {
+		setInboxReadTill(
+			MsgId(effectiveReadTill),
+			(topItem->id.bare <= effectiveReadTill)
+				? std::optional<int>(0)
+				: std::optional<int>());
+	}
+	if (!unreadCountKnown() && !_readRequestId && !suppressRead) {
 		// We got read_inbox_max_id < than our current inboxReadTillId,
 		// we need either to send a read request with this new value,
 		// or to downgrade inboxReadTillId locally.

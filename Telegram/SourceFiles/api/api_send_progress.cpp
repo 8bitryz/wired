@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "history/history.h"
 #include "main/main_session.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 namespace Api {
 namespace {
@@ -152,6 +153,15 @@ void SendProgressManager::send(const Key &key, int progress) {
 }
 
 bool SendProgressManager::skipRequest(const Key &key) const {
+	const auto &ghost = _session->wiredgramGhost();
+	const auto peerId = key.history->peer->id.value;
+	if (key.type == SendProgressType::Typing) {
+		if (ghost.shouldSuppressTyping(peerId)) {
+			return true;
+		}
+	} else if (ghost.shouldSuppressActivity(peerId)) {
+		return true;
+	}
 	const auto user = key.history->peer->asUser();
 	if (!user) {
 		return false;

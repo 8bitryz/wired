@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "main/main_session.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonArray>
@@ -318,6 +319,11 @@ void EmojiInteractions::sendAccumulatedOutgoing(
 		return;
 	}
 	const auto peer = item->history()->peer;
+	if (_session->wiredgramGhost().shouldSuppressInteractiveEmoji(
+			peer->id.value)) {
+		animations.erase(from, till);
+		return;
+	}
 	const auto emoji = from->emoji;
 	const auto requestId = _session->api().request(MTPmessages_SetTyping(
 		MTP_flags(0),
@@ -470,6 +476,10 @@ void EmojiInteractions::setWaitingForDownload(bool waiting) {
 }
 
 void EmojiInteractions::playStarted(not_null<PeerData*> peer, QString emoji) {
+	if (_session->wiredgramGhost().shouldSuppressInteractiveEmoji(
+			peer->id.value)) {
+		return;
+	}
 	auto &map = _playStarted[peer];
 	const auto i = map.find(emoji);
 	const auto now = crl::now();
