@@ -22,6 +22,7 @@ jobs:
   wiredgram-native-tests:
     name: WiredGram Native Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
