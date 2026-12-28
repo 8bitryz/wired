@@ -617,3 +617,17 @@ Keep per-subscription state in `lifetime.make_state<T>()`, behind a
 that is one-shot (`rpl::take(1)`, a self-destroying subscription, a
 `crl::on_main` or `crl::async` callback, a `done` or `error` callback) is not
 this trap.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `batyka2001/tdesktop` via `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five canonical labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context (`GLOSSARY.md` + `docs/adr/` at repo root). See `docs/agents/domain.md`.
