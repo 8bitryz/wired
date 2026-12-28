@@ -4,12 +4,16 @@
 # For license and copyright information please follow this link:
 # https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
+include(${CMAKE_CURRENT_LIST_DIR}/wiredgram_sqlite.cmake)
+
 add_library(wiredgram_core STATIC)
 add_library(tdesktop::wiredgram_core ALIAS wiredgram_core)
 
 set(wiredgram_core_sources
     wiredgram/wiredgram_files.cpp
     wiredgram/wiredgram_files.h
+    wiredgram/wiredgram_local_database.cpp
+    wiredgram/wiredgram_local_database.h
 )
 
 if (WIREDGRAM_STANDALONE_TESTS)
@@ -23,6 +27,8 @@ if (WIREDGRAM_STANDALONE_TESTS)
     target_link_libraries(wiredgram_core
     PUBLIC
         wiredgram_standalone_base
+    PRIVATE
+        tdesktop::wiredgram_sqlite
     )
 else()
     init_non_host_target(wiredgram_core)
@@ -37,5 +43,7 @@ else()
     target_link_libraries(wiredgram_core
     PUBLIC
         desktop-app::lib_base
+    PRIVATE
+        tdesktop::wiredgram_sqlite
     )
 endif()

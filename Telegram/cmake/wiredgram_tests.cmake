@@ -76,6 +76,13 @@ wiredgram_add_unit_test(test_wiredgram_harness
         wiredgram/tests/test_wiredgram_harness.cpp
 )
 
+wiredgram_add_unit_test(test_wiredgram_local_db
+    SOURCES
+        wiredgram/tests/test_wiredgram_local_db.cpp
+    EXTRA_LIBS
+        tdesktop::wiredgram_sqlite
+)
+
 add_custom_target(wiredgram_tests
     DEPENDS ${WIREDGRAM_TEST_TARGETS}
 )

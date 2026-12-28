@@ -43,6 +43,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "test/test_session_end.h"
 #include "webview/webview_interface.h"
 #include "window/themes/window_theme.h"
+#include "wiredgram/wiredgram_local_database.h"
 
 namespace Storage {
 namespace {
@@ -211,6 +212,50 @@ QString Account::tempDirectory() const {
 
 QString Account::supportModePath() const {
 	return _databasePath + u"support"_q;
+}
+
+QString Account::wiredgramDatabasePath() const {
+	return _databasePath + u"wiredgram.db"_q;
+}
+
+WiredGram::LocalDatabase *Account::wiredgramDatabase() {
+	if (_wiredgramDatabase && _wiredgramDatabase->isOpen()) {
+		return _wiredgramDatabase.get();
+	}
+	if (!_localKey) {
+		return nullptr;
+	}
+	auto cipher = std::make_shared<WiredGram::BlockPayloadCipher>(
+		[this](
+				const void *src,
+				void *dst,
+				uint32 len,
+				const void *key128) {
+			return encrypt(src, dst, len, key128);
+		},
+		[this](
+				const void *src,
+				void *dst,
+				uint32 len,
+				const void *key128) {
+			return decrypt(src, dst, len, key128);
+		});
+	auto db = std::make_unique<WiredGram::LocalDatabase>();
+	const auto status = db->open(wiredgramDatabasePath(), std::move(cipher));
+	if (!status) {
+		LOG(("WiredGram Error: could not open local database: %1"
+			).arg(status.message));
+		return nullptr;
+	}
+	_wiredgramDatabase = std::move(db);
+	return _wiredgramDatabase.get();
+}
+
+void Account::closeWiredGramDatabase() {
+	if (_wiredgramDatabase) {
+		_wiredgramDatabase->close();
+		_wiredgramDatabase.reset();
+	}
 }
 
 StartResult Account::legacyStart(const QByteArray &passcode) {
@@ -819,6 +864,12 @@ void Account::writeMap() {
 
 void Account::reset() {
 	_writeSearchSuggestionsTimer.cancel();
+	closeWiredGramDatabase();
+	if (const auto status = WiredGram::LocalDatabase::RemoveFiles(
+			wiredgramDatabasePath()); !status) {
+		LOG(("WiredGram Error: could not remove local database: %1"
+			).arg(status.message));
+	}
 
 	auto names = collectGoodNames();
 	_draftsMap.clear();

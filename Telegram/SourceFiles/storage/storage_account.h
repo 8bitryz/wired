@@ -39,6 +39,10 @@ class AuthKey;
 using AuthKeyPtr = std::shared_ptr<AuthKey>;
 } // namespace MTP
 
+namespace WiredGram {
+class LocalDatabase;
+} // namespace WiredGram
+
 namespace Storage {
 namespace details {
 struct ReadSettingsContext;
@@ -105,6 +109,9 @@ public:
 	[[nodiscard]] QString basePath() const {
 		return _basePath;
 	}
+	[[nodiscard]] QString wiredgramDatabasePath() const;
+	[[nodiscard]] WiredGram::LocalDatabase *wiredgramDatabase();
+	void closeWiredGramDatabase();
 
 	[[nodiscard]] MTP::AuthKeyPtr peekLegacyLocalKey() const {
 		return _localKey;
@@ -360,6 +367,7 @@ private:
 	const QString _databasePath;
 
 	MTP::AuthKeyPtr _localKey;
+	std::unique_ptr<WiredGram::LocalDatabase> _wiredgramDatabase;
 
 	base::flat_map<PeerId, FileKey> _draftsMap;
 	base::flat_map<PeerId, FileKey> _draftCursorsMap;

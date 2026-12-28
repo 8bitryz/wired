@@ -15,7 +15,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/mtproto_config.h"
 #include "storage/details/storage_file_utilities.h"
 #include "storage/serialize_common.h"
+#include "storage/storage_account.h"
 #include "tgw/tgw_storage.h"
+#include "wiredgram/wiredgram_local_database.h"
 
 namespace Storage {
 
@@ -831,6 +833,15 @@ void Domain::startFromScratch() {
 		LOG(("Wallet Error: could not remove the discarded device keyring."));
 	}
 	Tgw::EraseDomainStorage(_owner, _dataName);
+	for (const auto &[index, account] : _owner->accounts()) {
+		account->local().closeWiredGramDatabase();
+	}
+	if (const auto status = WiredGram::LocalDatabase::RemoveDomainDatabases(
+			BaseGlobalPath(),
+			_dataName); !status) {
+		LOG(("WiredGram Error: could not remove domain local databases: %1"
+			).arg(status.message));
+	}
 	*_keyData = KeyData();
 	_keyDataDirty = false;
 	_verificationNonce = 0;
