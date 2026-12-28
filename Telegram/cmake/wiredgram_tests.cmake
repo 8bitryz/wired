@@ -113,6 +113,10 @@ if (WIREDGRAM_STANDALONE_TESTS)
     if (TARGET Qt6::Svg)
         target_compile_definitions(test_wiredgram_icon_seam PRIVATE WIREDGRAM_HAS_QT_SVG=1)
         target_link_libraries(test_wiredgram_icon_seam PRIVATE Qt6::Svg)
+    else()
+        target_include_directories(test_wiredgram_icon_seam SYSTEM PRIVATE
+            ${src_loc}/wiredgram/tests/svg_stub
+        )
     endif()
 elseif (NOT DESKTOP_APP_USE_PACKAGED
     AND TARGET Qt${QT_VERSION_MAJOR}::QOffscreenIntegrationPlugin_init
