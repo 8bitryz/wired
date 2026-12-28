@@ -1,0 +1,14 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg-wiredgram" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#87D6A5"/>
+      <stop offset="100%" stop-color="#66C28B"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg-wiredgram)"/>
+  <g stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M 122 174 C 122 204 123 230 125 256"/>
+    <path d="M 124 174 L 246 174 C 266 174 276 184 274 204 C 268 264 236 314 166 346"/>
+    <path d="M 382 154 L 306 358"/>
+  </g>
+</svg>
