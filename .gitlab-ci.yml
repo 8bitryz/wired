@@ -3,7 +3,7 @@ stages:
 
 wiredgram-native-tests:
   stage: test
-  image: debian:bookworm
+  image: debian:trixie
   variables:
     GIT_SUBMODULE_STRATEGY: recursive
     GIT_SUBMODULE_FORCE_HTTPS: "true"

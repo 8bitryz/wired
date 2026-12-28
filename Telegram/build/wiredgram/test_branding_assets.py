@@ -721,9 +721,9 @@ class ReadmeDocumentationContractTests(unittest.TestCase):
 
                 # Building section: recursive clone + upstream build doc links
                 self.assertIn(
-                    "git clone --recursive https://github.com/batyka2001/tdesktop.git",
+                    "git clone --recursive https://gitlab.com/8888moe/wiredgram.git",
                     text,
-                    f"{name}: missing recursive clone command for batyka2001/tdesktop",
+                    f"{name}: missing recursive clone command for 8888moe/wiredgram",
                 )
                 self.assertIn(
                     "https://github.com/telegramdesktop/tdesktop#build-instructions",
