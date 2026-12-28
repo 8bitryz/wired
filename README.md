@@ -1,104 +1,65 @@
-# [Telegram Desktop][telegram_desktop] – Official Messenger
+<p align="center">
+  <img src="Telegram/Resources/art/logo_256.png" width="112" height="112" alt="WiredGram icon" />
+</p>
 
-This is the complete source code and the build instructions for the official [Telegram][telegram] messenger desktop client, based on the [Telegram API][telegram_api] and the [MTProto][telegram_proto] secure protocol.
+# WiredGram
 
-[![Version](https://badge.fury.io/gh/telegramdesktop%2Ftdesktop.svg)](https://github.com/telegramdesktop/tdesktop/releases)
-[![Build Status](https://github.com/telegramdesktop/tdesktop/workflows/Windows./badge.svg)](https://github.com/telegramdesktop/tdesktop/actions)
-[![Build Status](https://github.com/telegramdesktop/tdesktop/workflows/MacOS./badge.svg)](https://github.com/telegramdesktop/tdesktop/actions)
-[![Build Status](https://github.com/telegramdesktop/tdesktop/workflows/Linux./badge.svg)](https://github.com/telegramdesktop/tdesktop/actions)
-[![Built with Depot](https://img.shields.io/badge/Built%20with-Depot.dev-46A75A)](https://depot.dev)
+[English](README.md) · [Русский](README_RU.md)
 
-[![Preview of Telegram Desktop][preview_image]][preview_image_url]
+> there are many tdesktop forks, but this one is mine
 
-The source code is published under GPLv3 with OpenSSL exception, the license is available [here][license].
+a clean, feature-commit fork of [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) targeting Linux, Windows, and macOS.
 
-## Supported systems
+## primary goals
 
-The latest version is available for
+wiredgram is built for daily Telegram Desktop users who want privacy controls, visual customization, and removed artificial client limits without UI bloat or tangled fork history.
 
-* [Windows 7 and above (64 bit)](https://telegram.org/dl/desktop/win64) ([portable](https://telegram.org/dl/desktop/win64_portable))
-* [Windows 7 and above (32 bit)](https://telegram.org/dl/desktop/win) ([portable](https://telegram.org/dl/desktop/win_portable))
-* [macOS 10.13 and above](https://telegram.org/dl/desktop/mac)
-* [Linux static build for 64 bit](https://telegram.org/dl/desktop/linux)
-* [Snap](https://snapcraft.io/telegram-desktop)
-* [Flatpak](https://flathub.org/apps/details/org.telegram.desktop)
+what you get:
+- **isolated identity** — separate `WiredGram` app identity and isolated `tdata` directory so it runs cleanly side-by-side with official Telegram Desktop
+- **no account ceiling** — sign in to as many accounts as you need without the 3/6 account cap or upsell prompts
+- **Material You Theme** — dynamic light and dark palettes derived from your OS accent/wallpaper or a chosen seed color, with graceful cross-platform fallbacks
+- **Ghost Mode & Message Archive** — suppress read receipts, typing/online presence, and story views (with optional send-read-on-reply), and preserve deleted messages and edit history locally
+- **Local Premium** — client-side Premium UI unlocks (no sponsored messages, relaxed client-enforced limits) without touching server-enforced features
+- **Registration Date Estimate & Hidden Participants** — approximate account creation month in profiles and passive discovery of members in hidden-member groups
+- **stackable Icon Packs** — install `.icons` bundles from disk or directly from chat messages, with the **Solar** pack pre-bundled
 
-## Old system versions
+everything stays configurable from a single **WiredGram** settings hub, so you can toggle any feature off to get back to stock behavior.
 
-Version **4.9.9** was the last that supports older systems
+## why another fork?
 
-* [macOS 10.12](https://github.com/telegramdesktop/tdesktop/releases/tag/v4.9.9)
-* [Linux with glibc < 2.28 static build](https://github.com/telegramdesktop/tdesktop/releases/tag/v4.9.9)
+most Telegram Desktop forks either pile on visual redesigns you can't turn off, lock features behind custom services, or drift so far from upstream that rebasing breaks half the app.
 
-Version **2.4.4** was the last that supports older systems
+wiredgram keeps its changes as clean, reviewable feature commits directly on top of upstream `tdesktop` — easy to audit, easy to rebase, and easy to cherry-pick into your own build if you only want a few pieces.
 
-* [OS X 10.10 and 10.11](https://updates.tdesktop.com/tosx/tsetup-osx.2.4.4.dmg)
-* [Linux static build for 32 bit](https://updates.tdesktop.com/tlinux32/tsetup32.2.4.4.tar.xz)
+## platforms
 
-Version **1.8.15** was the last that supports older systems
+| platform | status | notes |
+| --- | --- | --- |
+| **Linux** | primary | Wayland/X11, XDG Portal accent & wallpaper extraction |
+| **Windows** | supported | WinRT/DWM accent extraction, isolated `AppUserModelID` & `tdata` |
+| **macOS** | supported | AppKit accent extraction, standalone bundle ID & data folder |
 
-* [Windows XP and Vista](https://updates.tdesktop.com/tsetup/tsetup.1.8.15.exe) ([portable](https://updates.tdesktop.com/tsetup/tportable.1.8.15.zip))
-* [OS X 10.8 and 10.9](https://updates.tdesktop.com/tmac/tsetup.1.8.15.dmg)
-* [OS X 10.6 and 10.7](https://updates.tdesktop.com/tmac32/tsetup32.1.8.15.dmg)
+## building
 
-## Third-party
+WiredGram uses the standard upstream [Telegram Desktop build instructions](https://github.com/telegramdesktop/tdesktop#build-instructions) ([Linux](docs/building-linux.md), [Windows](docs/building-win.md), [macOS](docs/building-mac.md)) with no extra external services required.
 
-* Qt 6 ([LGPL](http://doc.qt.io/qt-6/lgpl.html)) slightly patched
-* OpenSSL 3.2.1 ([Apache License 2.0](https://openssl-library.org/source/license/apache-license-2.0.txt))
-* WebRTC ([New BSD License](https://github.com/desktop-app/tg_owt/blob/master/LICENSE))
-* zlib ([zlib License](http://www.zlib.net/zlib_license.html))
-* LZMA SDK 9.20 ([public domain](http://www.7-zip.org/sdk.html))
-* liblzma ([public domain](http://tukaani.org/xz/))
-* Google Breakpad ([License](https://chromium.googlesource.com/breakpad/breakpad/+/master/LICENSE))
-* Google Crashpad ([Apache License 2.0](https://chromium.googlesource.com/crashpad/crashpad/+/master/LICENSE))
-* GYP ([BSD License](https://github.com/bnoordhuis/gyp/blob/master/LICENSE))
-* Ninja ([Apache License 2.0](https://github.com/ninja-build/ninja/blob/master/COPYING))
-* OpenAL Soft ([LGPL](https://github.com/kcat/openal-soft/blob/master/COPYING))
-* Opus codec ([BSD License](http://www.opus-codec.org/license/))
-* FFmpeg ([LGPL](https://www.ffmpeg.org/legal.html))
-* Guideline Support Library ([MIT License](https://github.com/Microsoft/GSL/blob/master/LICENSE))
-* Range-v3 ([Boost License](https://github.com/ericniebler/range-v3/blob/master/LICENSE.txt))
-* Open Sans font ([Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0.html))
-* Vazirmatn font ([SIL Open Font License 1.1](https://github.com/rastikerdar/vazirmatn/blob/master/OFL.txt))
-* Emoji alpha codes ([MIT License](https://github.com/joypixels/emoji-toolkit/blob/master/extras/alpha-codes/LICENSE.md))
-* xxHash ([BSD License](https://github.com/Cyan4973/xxHash/blob/dev/LICENSE))
-* QR Code generator ([MIT License](https://github.com/nayuki/QR-Code-generator#license))
-* CMake ([New BSD License](https://github.com/Kitware/CMake/blob/master/Copyright.txt))
-* Hunspell ([LGPL](https://github.com/hunspell/hunspell/blob/master/COPYING.LESSER))
-* zxcvbn-c ([MIT License](https://github.com/tsyrogit/zxcvbn-c/blob/master/LICENSE.txt))
-* twidget ([BSD 3-Clause License](https://github.com/TelegramMessenger/twidget/blob/main/LICENSE))
-* litehtml ([BSD 3-Clause License](https://github.com/litehtml/litehtml/blob/master/LICENSE))
-* Gumbo ([Apache License 2.0](https://github.com/google/gumbo-parser/blob/master/COPYING))
-* Nova ([Mozilla Public License 2.0](https://github.com/trynova/nova/blob/main/LICENSE.md))
-* FrequencyWords by Hermit Dave ([Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/))
+```bash
+git clone --recursive https://github.com/batyka2001/tdesktop.git wiredgram
+cd wiredgram
+# follow the platform build steps for Linux / Windows / macOS
+```
 
-## Build instructions
+## acknowledgements
 
-* [Windows][win]
-* [macOS][mac]
-* [GNU/Linux using Docker][linux]
+- [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) (GPL-3.0 + OpenSSL) — upstream codebase
+- [Inugram](https://github.com/teidesu/inugram) (MIT) — inspiration for the README tone, minimalist `ワ/` icon grammar, and stackable `.icons` Icon Pack architecture
+- [materialgram](https://github.com/kukuruzka165/materialgram) (GPL-3.0) — desktop Material You Theme inspiration
+- [exDesktop](https://github.com/metawka/exDesktop) (GPL-3.0 + Section 7 Additional Terms) — inspiration and reference for desktop privacy, archive, and Icon Pack integrations; credited per Section 7 with no exDesktop branding or services
+- **Solar** Icon Pack by [@r4in80w](https://t.me/r4in80w) ([480 Design](https://github.com/480-Design/Solar-Icon-Set)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (adapted and bundled as a desktop `.icons` pack)
 
-[//]: # (LINKS)
-[telegram]: https://telegram.org
-[telegram_desktop]: https://desktop.telegram.org
-[telegram_api]: https://core.telegram.org
-[telegram_proto]: https://core.telegram.org/mtproto
-[license]: LICENSE
-[win]: docs/building-win.md
-[mac]: docs/building-mac.md
-[linux]: docs/building-linux.md
-[preview_image]: https://github.com/telegramdesktop/tdesktop/blob/dev/docs/assets/preview.png "Preview of Telegram Desktop"
-[preview_image_url]: https://raw.githubusercontent.com/telegramdesktop/tdesktop/dev/docs/assets/preview.png
+this project is AI-assisted: parts of the design, code, and documentation are written with LLM assistance and reviewed by the maintainer. AI-assisted contributions are welcome as long as they are disclosed and tested.
 
-## Thanks to
+## license
 
-<a href="https://depot.dev">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://depot.dev/assets/brand/1693758816/depot-logo-horizontal-on-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="https://depot.dev/assets/brand/1693758816/depot-logo-horizontal-on-light.svg">
-    <img alt="Depot" src="https://depot.dev/assets/brand/1693758816/depot-logo-horizontal-on-light.svg" width="150">
-  </picture>
-</a>
-
-CI infrastructure sponsored by [Depot](https://depot.dev) — fast GitHub Actions runners.
-
+Distributed under the **GNU General Public License v3.0** (GPL-3.0) with the OpenSSL linking exception, matching upstream `tdesktop` — see [LICENSE](LICENSE) and [LEGAL](LEGAL).
+The bundled **Solar** Icon Pack remains licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

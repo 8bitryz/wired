@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for WiredGram branding icon assets and CLI generator."""
+"""Contract tests for WiredGram branding icon assets, CLI generator, and bilingual READMEs."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import ctypes
 import json
 import math
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -560,6 +561,344 @@ class CommittedBrandingAssetContractTests(unittest.TestCase):
                     dark_pixels,
                     (expected_size * expected_size) // 2,
                     f"{rel}: background must be majority opaque black #000000",
+                )
+
+
+README_FILES = ("README.md", "README_RU.md")
+FORBIDDEN_BADGE_PATTERNS = (
+    "shields.io",
+    "badge.fury.io",
+    "/badge.svg",
+    "/workflows/",
+    "depot.dev",
+    "preview.png",
+)
+
+
+class ReadmeDocumentationContractTests(unittest.TestCase):
+    def _read_readme(self, name: str) -> str:
+        path = REPO_ROOT / name
+        self.assertTrue(path.is_file(), f"Missing documentation file: {name}")
+        raw = path.read_bytes()
+        self.assertFalse(
+            raw.startswith(b"\xef\xbb\xbf"),
+            f"{name} must be UTF-8 without BOM",
+        )
+        self.assertNotIn(b"\r\n", raw, f"{name} must use LF line endings")
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            self.fail(f"{name} is not valid UTF-8: {exc}")
+
+    def test_readmes_utf8_without_bom_hero_logo_and_bidirectional_switcher(self) -> None:
+        for name in README_FILES:
+            with self.subTest(readme=name):
+                text = self._read_readme(name)
+
+                # Hero logo must appear before the H1 heading and reference the 256px logo at 112x112
+                h1_match = re.search(r"^# WiredGram\s*$", text, re.MULTILINE)
+                self.assertIsNotNone(h1_match, f"{name}: missing '# WiredGram' heading")
+                preamble = text[: h1_match.start()]
+                self.assertRegex(
+                    preamble,
+                    r'<p\s+align="center">',
+                    f"{name}: hero logo must be centered before '# WiredGram'",
+                )
+                img_match = re.search(r"<img\s+([^>]+)/?>", preamble)
+                self.assertIsNotNone(img_match, f"{name}: missing hero <img> before '# WiredGram'")
+                attrs = img_match.group(1)
+                self.assertRegex(attrs, r'src="Telegram/Resources/art/logo_256\.png"')
+                self.assertRegex(attrs, r'width="112"')
+                self.assertRegex(attrs, r'height="112"')
+                self.assertRegex(attrs, r'alt="[^"]+"')
+
+                # Top-of-page bidirectional language switcher before the first H2 section
+                h2_match = re.search(r"^##\s+", text, re.MULTILINE)
+                top_block = text[h1_match.end() : h2_match.start() if h2_match else len(text)]
+                self.assertIn(
+                    "[English](README.md) · [Русский](README_RU.md)",
+                    top_block,
+                    f"{name}: missing top-of-page bidirectional language switcher",
+                )
+
+                # Zero external badges or screenshot banners
+                lower = text.lower()
+                for forbidden in FORBIDDEN_BADGE_PATTERNS:
+                    self.assertNotIn(
+                        forbidden,
+                        lower,
+                        f"{name}: forbidden external badge/banner pattern '{forbidden}' found",
+                    )
+                self.assertIsNone(
+                    re.search(r"!\[[^\]]*\]\(\s*https?://", text, re.IGNORECASE),
+                    f"{name}: external markdown image/badge URLs are forbidden",
+                )
+                self.assertIsNone(
+                    re.search(r'<img[^>]+src=["\']https?://', text, re.IGNORECASE),
+                    f"{name}: external HTML image/badge URLs are forbidden",
+                )
+
+    @staticmethod
+    def _strip_fenced_code(text: str) -> str:
+        return re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+
+    def _extract_h2_sections(self, text: str) -> list[tuple[str, str]]:
+        cleaned = self._strip_fenced_code(text)
+        matches = list(re.finditer(r"^##\s+(.+?)\s*$", cleaned, re.MULTILINE))
+        sections: list[tuple[str, str]] = []
+        for idx, match in enumerate(matches):
+            start = match.end()
+            end = matches[idx + 1].start() if idx + 1 < len(matches) else len(cleaned)
+            sections.append((match.group(1), cleaned[start:end]))
+        return sections
+
+    def test_readmes_section_parity_capabilities_platforms_and_build_instructions(self) -> None:
+        en_text = self._read_readme("README.md")
+        ru_text = self._read_readme("README_RU.md")
+
+        en_sections = self._extract_h2_sections(en_text)
+        ru_sections = self._extract_h2_sections(ru_text)
+        self.assertEqual(
+            len(en_sections),
+            6,
+            f"README.md must have 6 H2 sections matching Inugram Minimal layout, got {[h for h, _ in en_sections]}",
+        )
+        self.assertEqual(
+            len(en_sections),
+            len(ru_sections),
+            f"Section count mismatch between EN ({[h for h, _ in en_sections]}) and RU ({[h for h, _ in ru_sections]})",
+        )
+
+        # Canonical GLOSSARY.md terms and 7 inline capability bullets in the primary goals section
+        canonical_terms = (
+            "WiredGram",
+            "Material You Theme",
+            "Ghost Mode",
+            "Message Archive",
+            "Local Premium",
+            "Registration Date Estimate",
+            "Hidden Participant",
+            "Icon Pack",
+            "tdata",
+            "Solar",
+            "3/6",
+        )
+        for name, text, sections in (
+            ("README.md", en_text, en_sections),
+            ("README_RU.md", ru_text, ru_sections),
+        ):
+            with self.subTest(readme=name):
+                goals_bullets = re.findall(r"^- .+$", sections[0][1], re.MULTILINE)
+                self.assertEqual(
+                    len(goals_bullets),
+                    7,
+                    f"{name}: primary goals must list all 7 inline WiredGram capabilities",
+                )
+                for term in canonical_terms:
+                    self.assertIn(
+                        term,
+                        text,
+                        f"{name}: missing canonical capability/glossary term '{term}'",
+                    )
+
+                # Platforms table: Linux primary, Windows supported, macOS supported
+                platforms_body = sections[2][1]
+                self.assertRegex(
+                    platforms_body,
+                    r"\|\s*\*\*Linux\*\*\s*\|\s*(primary|основная)\s*\|",
+                    f"{name}: missing Linux primary row in platforms table",
+                )
+                self.assertRegex(
+                    platforms_body,
+                    r"\|\s*\*\*Windows\*\*\s*\|\s*(supported|поддерживается)\s*\|",
+                    f"{name}: missing Windows supported row in platforms table",
+                )
+                self.assertRegex(
+                    platforms_body,
+                    r"\|\s*\*\*macOS\*\*\s*\|\s*(supported|поддерживается)\s*\|",
+                    f"{name}: missing macOS supported row in platforms table",
+                )
+
+                # Building section: recursive clone + upstream build doc links
+                self.assertIn(
+                    "git clone --recursive https://github.com/batyka2001/tdesktop.git",
+                    text,
+                    f"{name}: missing recursive clone command for batyka2001/tdesktop",
+                )
+                self.assertIn(
+                    "https://github.com/telegramdesktop/tdesktop#build-instructions",
+                    text,
+                    f"{name}: missing upstream Telegram Desktop build instructions link",
+                )
+                for doc_link in (
+                    "docs/building-linux.md",
+                    "docs/building-win.md",
+                    "docs/building-mac.md",
+                ):
+                    self.assertIn(
+                        doc_link,
+                        text,
+                        f"{name}: missing local upstream build doc link '{doc_link}'",
+                    )
+
+    @staticmethod
+    def _extract_local_relative_targets(text: str) -> list[str]:
+        cleaned = ReadmeDocumentationContractTests._strip_fenced_code(text)
+        targets: list[str] = []
+        for match in re.finditer(r"\[[^\]]+\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)", cleaned):
+            targets.append(match.group(1))
+        for match in re.finditer(r'<img[^>]+src=["\']([^"\']+)["\']', cleaned, re.IGNORECASE):
+            targets.append(match.group(1))
+        local: list[str] = []
+        for raw in targets:
+            if raw.startswith(("http://", "https://", "mailto:", "#")):
+                continue
+            local.append(raw.split("#", 1)[0])
+        return local
+
+    def test_readmes_mandatory_attributions_ai_disclosure_and_local_links(self) -> None:
+        required_urls = (
+            "https://github.com/telegramdesktop/tdesktop",
+            "https://github.com/teidesu/inugram",
+            "https://github.com/kukuruzka165/materialgram",
+            "https://github.com/metawka/exDesktop",
+            "https://t.me/r4in80w",
+            "https://github.com/480-Design/Solar-Icon-Set",
+            "https://creativecommons.org/licenses/by/4.0/",
+        )
+        forbidden_exdesktop_services = (
+            "exdesktop.xyz",
+            "t.me/exdesktop",
+        )
+
+        for name in README_FILES:
+            with self.subTest(readme=name):
+                text = self._read_readme(name)
+                sections = self._extract_h2_sections(text)
+                ack_body = sections[4][1]
+                license_body = sections[5][1]
+
+                for url in required_urls:
+                    self.assertIn(url, text, f"{name}: missing mandatory canonical URL '{url}'")
+
+                # Attribution bullets & explicit license notices in acknowledgements
+                self.assertRegex(
+                    ack_body,
+                    r"Telegram Desktop.*GPL-3\.0.*OpenSSL",
+                    f"{name}: Telegram Desktop attribution must state GPL-3.0 + OpenSSL",
+                )
+                self.assertRegex(
+                    ack_body,
+                    r"Inugram.*https://github\.com/teidesu/inugram.*MIT",
+                    f"{name}: Inugram attribution must include canonical URL and MIT license",
+                )
+                self.assertRegex(
+                    ack_body,
+                    r"materialgram.*https://github\.com/kukuruzka165/materialgram.*GPL-3\.0",
+                    f"{name}: materialgram attribution must include canonical URL and GPL-3.0 license",
+                )
+                self.assertRegex(
+                    ack_body,
+                    r"exDesktop.*https://github\.com/metawka/exDesktop.*GPL-3\.0.*Section 7",
+                    f"{name}: exDesktop attribution must include canonical URL, GPL-3.0, and Section 7 Additional Terms",
+                )
+                self.assertRegex(
+                    ack_body.lower(),
+                    r"(no exdesktop branding or services|без брендинга и сервисов exdesktop)",
+                    f"{name}: exDesktop Section 7 compliance must explicitly state zero exDesktop branding/services",
+                )
+                for forbidden_url in forbidden_exdesktop_services:
+                    self.assertNotIn(
+                        forbidden_url,
+                        text.lower(),
+                        f"{name}: must not link exDesktop external service '{forbidden_url}'",
+                    )
+                self.assertRegex(
+                    ack_body,
+                    r"Solar.*@r4in80w.*480 Design.*CC BY 4\.0",
+                    f"{name}: Solar Icon Pack attribution must credit @r4in80w / 480 Design under CC BY 4.0",
+                )
+
+                # AI-assisted development disclosure
+                self.assertRegex(
+                    ack_body,
+                    r"AI-assisted.*LLM|AI.*LLM.*AI-assisted",
+                    f"{name}: missing AI-assisted development disclosure",
+                )
+
+                # License section references GPL-3.0 + OpenSSL + LICENSE + LEGAL + CC BY 4.0
+                self.assertIn("GNU General Public License v3.0", license_body)
+                self.assertIn("OpenSSL", license_body)
+                self.assertIn("[LICENSE](LICENSE)", license_body)
+                self.assertIn("[LEGAL](LEGAL)", license_body)
+                self.assertIn("CC BY 4.0", license_body)
+
+                # Every local relative link/image resolves to an existing file in the repo
+                local_targets = self._extract_local_relative_targets(text)
+                for mandatory_local in (
+                    "Telegram/Resources/art/logo_256.png",
+                    "README.md",
+                    "README_RU.md",
+                    "LICENSE",
+                    "LEGAL",
+                ):
+                    self.assertIn(
+                        mandatory_local,
+                        local_targets,
+                        f"{name}: missing mandatory local relative target '{mandatory_local}'",
+                    )
+                for rel in local_targets:
+                    resolved = (REPO_ROOT / rel).resolve()
+                    self.assertTrue(
+                        resolved.is_file() and REPO_ROOT in resolved.parents,
+                        f"{name}: broken or out-of-repo local relative link '{rel}'",
+                    )
+
+    @staticmethod
+    def _parse_glossary_avoid_terms() -> list[str]:
+        glossary_text = (REPO_ROOT / "GLOSSARY.md").read_text(encoding="utf-8")
+        terms: list[str] = []
+        for match in re.finditer(r"^_Avoid_:\s*(.+?)\s*$", glossary_text, re.MULTILINE):
+            for raw in match.group(1).split(","):
+                term = raw.strip()
+                if term:
+                    terms.append(term)
+        return terms
+
+    @staticmethod
+    def _find_forbidden_terms(text: str, avoid_terms: list[str]) -> list[str]:
+        found: list[str] = []
+        for term in avoid_terms:
+            pattern = re.compile(rf"(?<!\w){re.escape(term)}(?!\w)", re.IGNORECASE)
+            if pattern.search(text):
+                found.append(term)
+        return found
+
+    def test_readmes_contain_zero_forbidden_glossary_avoid_terms(self) -> None:
+        avoid_terms = self._parse_glossary_avoid_terms()
+        self.assertGreaterEqual(
+            len(avoid_terms),
+            15,
+            f"Expected full GLOSSARY.md _Avoid_ list, parsed only {avoid_terms}",
+        )
+        # Sanity-check detector sensitivity & word boundaries
+        self.assertEqual(
+            self._find_forbidden_terms("Ghost Mode uses modern UI", avoid_terms),
+            [],
+        )
+        self.assertEqual(
+            self._find_forbidden_terms("A patchset mod with Fake Premium", avoid_terms),
+            ["patchset", "mod", "fake premium"],
+        )
+
+        for name in README_FILES:
+            with self.subTest(readme=name):
+                text = self._read_readme(name)
+                found = self._find_forbidden_terms(text, avoid_terms)
+                self.assertEqual(
+                    found,
+                    [],
+                    f"{name}: contains forbidden GLOSSARY.md _Avoid_ term(s): {found}",
                 )
 
 
