@@ -540,6 +540,8 @@ PRIVATE
     boxes/url_auth_box.h
     boxes/username_box.cpp
     boxes/username_box.h
+    boxes/wiredgram_icon_pack_box.cpp
+    boxes/wiredgram_icon_pack_box.h
     calls/broadcast/calls_broadcast_audio_part.cpp
     calls/broadcast/calls_broadcast_audio_part.h
     calls/broadcast/calls_broadcast_controller.cpp
@@ -2974,6 +2976,8 @@ PRIVATE
     wiredgram/wiredgram_deleted_archive_bridge.h
     wiredgram/wiredgram_edit_history_bridge.cpp
     wiredgram/wiredgram_edit_history_bridge.h
+    wiredgram/wiredgram_icon_pack_preview.cpp
+    wiredgram/wiredgram_icon_pack_preview.h
     wiredgram/wiredgram_icon_pack_runtime.cpp
     wiredgram/wiredgram_icon_pack_runtime.h
     apiwrap.cpp

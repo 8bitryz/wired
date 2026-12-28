@@ -121,7 +121,28 @@ PRIVATE
     ${src_loc}/../Resources/qrc/telegram/wiredgram_icon_packs.qrc
 )
 
-foreach(icon_test IN ITEMS test_wiredgram_icon_seam test_wiredgram_icon_runtime)
+wiredgram_add_unit_test(test_wiredgram_icon_pack_preview
+    SOURCES
+        wiredgram/wiredgram_icon_pack_preview.cpp
+        wiredgram/wiredgram_icon_pack_preview.h
+        wiredgram/wiredgram_icon_pack_runtime.cpp
+        wiredgram/wiredgram_icon_pack_runtime.h
+        wiredgram/tests/test_wiredgram_icon_pack_preview.cpp
+    STANDALONE_LIBS
+        Qt6::Gui
+        Qt6::Widgets
+        ZLIB::ZLIB
+    FULL_LIBS
+        desktop-app::lib_ui
+        desktop-app::external_zlib
+)
+set_target_properties(test_wiredgram_icon_pack_preview PROPERTIES AUTORCC ON)
+target_sources(test_wiredgram_icon_pack_preview
+PRIVATE
+    ${src_loc}/../Resources/qrc/telegram/wiredgram_icon_packs.qrc
+)
+
+foreach(icon_test IN ITEMS test_wiredgram_icon_seam test_wiredgram_icon_runtime test_wiredgram_icon_pack_preview)
     if (WIREDGRAM_STANDALONE_TESTS)
         target_sources(${icon_test}
         PRIVATE
