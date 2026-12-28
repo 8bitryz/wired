@@ -18,6 +18,10 @@ set(wiredgram_core_sources
     wiredgram/wiredgram_local_database.h
     wiredgram/wiredgram_material_you_palette.cpp
     wiredgram/wiredgram_material_you_palette.h
+    wiredgram/wiredgram_material_you_settings.cpp
+    wiredgram/wiredgram_material_you_settings.h
+    wiredgram/wiredgram_os_appearance.cpp
+    wiredgram/wiredgram_os_appearance.h
     wiredgram/wiredgram_profile_paths.cpp
     wiredgram/wiredgram_profile_paths.h
     wiredgram/wiredgram_settings.cpp
@@ -28,6 +32,10 @@ if (WIREDGRAM_STANDALONE_TESTS)
     foreach (src IN LISTS wiredgram_core_sources)
         target_sources(wiredgram_core PRIVATE "${src_loc}/${src}")
     endforeach()
+    target_sources(wiredgram_core
+    PRIVATE
+        "${src_loc}/wiredgram/wiredgram_os_appearance_stub.cpp"
+    )
     target_include_directories(wiredgram_core
     PUBLIC
         ${src_loc}
@@ -45,6 +53,35 @@ else()
     PRIVATE
         ${wiredgram_core_sources}
     )
+    if (WIN32)
+        nice_target_sources(wiredgram_core ${src_loc}
+        PRIVATE
+            wiredgram/wiredgram_os_appearance_win.cpp
+        )
+        target_link_libraries(wiredgram_core
+        PRIVATE
+            desktop-app::lib_crl
+        )
+    elseif (APPLE)
+        nice_target_sources(wiredgram_core ${src_loc}
+        PRIVATE
+            wiredgram/wiredgram_os_appearance_mac.mm
+        )
+        target_link_libraries(wiredgram_core
+        PRIVATE
+            desktop-app::lib_crl
+        )
+    else()
+        nice_target_sources(wiredgram_core ${src_loc}
+        PRIVATE
+            wiredgram/wiredgram_os_appearance_linux.cpp
+        )
+        target_link_libraries(wiredgram_core
+        PRIVATE
+            desktop-app::lib_crl
+            desktop-app::external_glib
+        )
+    endif()
     target_include_directories(wiredgram_core
     PUBLIC
         ${src_loc}

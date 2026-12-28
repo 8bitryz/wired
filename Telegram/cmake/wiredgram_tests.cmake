@@ -139,6 +139,11 @@ wiredgram_add_unit_test(test_wiredgram_material_you_palette
         WIREDGRAM_TELEGRAM_ROOT="${src_loc}/.."
 )
 
+wiredgram_add_unit_test(test_wiredgram_material_you_service
+    SOURCES
+        wiredgram/tests/test_wiredgram_material_you_service.cpp
+)
+
 wiredgram_add_unit_test(test_wiredgram_profile_paths
     SOURCES
         wiredgram/tests/test_wiredgram_profile_paths.cpp

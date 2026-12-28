@@ -12,6 +12,12 @@ UI-free core logic for **WiredGram** lives under `Telegram/SourceFiles/wiredgram
 
 `wiredgram/wiredgram_local_database.{h,cpp}` provides `WiredGram::LocalDatabase` and the injectable `WiredGram::PayloadCipher` (`WiredGram::BlockPayloadCipher`) over vendored SQLite in WAL mode with transactional `PRAGMA user_version` migrations and no FTS5 over sensitive payloads. Production binds it inside `Storage::Account` (`wiredgramDatabase()` / `closeWiredGramDatabase()` / `reset()`) and wipes all domain account databases on `Storage::Domain::startFromScratch()`.
 
+## Material You Core & OS Appearance
+
+- `wiredgram/wiredgram_material_you_palette.{h,cpp}` provides the UI-free Material 3 `SchemeTonalSpot` palette generator, protected semantic key list, WCAG contrast ratio helper, and wallpaper pixel quantizer (`QuantizeCelebi` + `RankedSuggestions`).
+- `wiredgram/wiredgram_material_you_settings.{h,cpp}` persists app-wide Material You configuration (`enabled`, `source`, `customSeed`, `cachedSeed`) under `WiredGram::Settings::Section::MaterialYou` with safe recovery from malformed JSON values and reactive `rpl::producer` streams.
+- `wiredgram/wiredgram_os_appearance.{h,cpp}` provides the `OsAppearanceProvider` interface, deterministic seed fallback chain (`active source -> OS accent -> Qt highlight -> #66C28B`) with structured status labels, startup cached-seed resolution, platform color/contrast parsers, and `AppearanceService`. Native platform adapters live in `wiredgram_os_appearance_win.cpp` (WinRT `UISettings`/`AccessibilitySettings` + DWM/`SPI_GETHIGHCONTRAST`), `wiredgram_os_appearance_mac.mm` (AppKit `controlAccentColor` + `NSWorkspace` increased contrast), and `wiredgram_os_appearance_linux.cpp` (all-other-Unix XDG Desktop Portal `org.freedesktop.appearance` via `base::Platform::XDP` and `cppgir`); standalone test builds link `wiredgram_os_appearance_stub.cpp` and inject fake providers.
+
 ## Adding Core Sources
 
 Register new UI-free `.h` and `.cpp` files once in `Telegram/cmake/wiredgram_core.cmake` (`wiredgram_core_sources`). Both the standalone host test build and the main `Telegram` build graph pick them up automatically.
