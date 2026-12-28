@@ -44,6 +44,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "webview/webview_interface.h"
 #include "window/themes/window_theme.h"
 #include "wiredgram/wiredgram_local_database.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 namespace Storage {
 namespace {
@@ -2650,6 +2651,9 @@ void Account::importOldRecentStickers() {
 			(SetFlag::Installed | SetFlag::Special),
 			kDefaultStickerInstallDate)).first->second.get();
 
+	const auto recentLimit = WiredGram::LocalRecentStickersLimit(
+		_owner->session().serverConfig().stickersRecentLimit,
+		{ _owner->session().isPremiumReal() });
 	QMap<uint64, bool> read;
 	while (!stickers.stream.atEnd()) {
 		quint64 id, access;
@@ -2698,9 +2702,7 @@ void Account::importOldRecentStickers() {
 			custom->stickers.push_back(doc);
 			++custom->count;
 		}
-		if (std::abs(value) > 1
-			&& (recent.size()
-				< _owner->session().serverConfig().stickersRecentLimit)) {
+		if (std::abs(value) > 1 && recent.size() < recentLimit) {
 			recent.push_back({ doc, ushort(std::abs(value)) });
 		}
 	}

@@ -61,6 +61,25 @@ void BuildLocalPremiumSection(SectionBuilder &builder) {
 			WiredGram::SetHideAdsAndPromosEnabled(checked);
 		}, hideAds->lifetime());
 	}
+	const auto recent = builder.addButton({
+		.id = u"wiredgram/general/local_premium/recent_stickers"_q,
+		.title = tr::lng_settings_wiredgram_local_premium_recent_stickers(),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = WiredGram::LocalPremiumConfigValue(
+		) | rpl::map([](const WiredGram::LocalPremiumConfig &config) {
+			return config.moreRecentStickers;
+		}),
+		.keywords = { u"recent stickers"_q },
+	});
+	if (recent) {
+		recent->toggledValue(
+		) | rpl::filter([](bool checked) {
+			const auto config = WiredGram::ReadLocalPremiumConfig();
+			return checked != config.moreRecentStickers;
+		}) | rpl::on_next([](bool checked) {
+			WiredGram::SetMoreRecentStickers(checked);
+		}, recent->lifetime());
+	}
 	builder.addSkip();
 	builder.addDividerText(tr::lng_settings_wiredgram_local_premium_about());
 }

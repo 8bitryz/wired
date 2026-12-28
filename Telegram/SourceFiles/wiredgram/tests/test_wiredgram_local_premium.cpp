@@ -58,6 +58,31 @@ using WiredGram::SurfaceForAdFetchRpc;
 		: QString::fromUtf8(label) + u": expected true"_q;
 }
 
+[[nodiscard]] QString CheckRecentStickers() {
+	using WiredGram::LocalRecentStickersLimit;
+	auto dir = QTemporaryDir();
+	if (!dir.isValid()) {
+		return u"failed to create temporary directory"_q;
+	}
+	const auto path = dir.filePath(u"settings.json"_q);
+	auto settings = Settings(path);
+	if (!settings.load().ok()
+		|| LocalRecentStickersLimit(20, {}, settings) != 20
+		|| !WiredGram::SetMoreRecentStickers(true, settings)
+		|| !settings.flush()) {
+		return u"recent stickers opt-in failed"_q;
+	}
+	auto saved = Settings(path);
+	return ExpectTrue("recent stickers local limits",
+		saved.load().loadedFromDisk()
+		&& LocalRecentStickersLimit(20, {}, saved) == 100
+		&& LocalRecentStickersLimit(150, {}, saved) == 150
+		&& LocalRecentStickersLimit(30, { true }, saved) == 30
+		&& !HideAdsAndPromosEnabled(saved)
+		&& WiredGram::SetMoreRecentStickers(false, saved)
+		&& LocalRecentStickersLimit(30, {}, saved) == 30);
+}
+
 [[nodiscard]] QString CheckDefaultsAndSettingsRoundTrip() {
 	auto tempDir = QTemporaryDir();
 	if (!tempDir.isValid()) {
@@ -466,6 +491,7 @@ using WiredGram::SurfaceForAdFetchRpc;
 
 int main() {
 	return Test::NamedChecks::Run({
+		{ "local_recent_stickers", &CheckRecentStickers },
 		{
 			"defaults_and_settings_round_trip",
 			&CheckDefaultsAndSettingsRoundTrip,

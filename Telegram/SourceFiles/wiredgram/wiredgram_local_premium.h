@@ -57,6 +57,7 @@ enum class ServerEnforcedPremiumFeature : uint8 {
 };
 
 struct LocalPremiumConfig {
+	bool moreRecentStickers = false;
 	bool hideAdsAndPromos = kHideAdsAndPromosDefault;
 
 	friend inline bool operator==(
@@ -116,6 +117,14 @@ bool SetHideAdsAndPromosEnabled(
 	bool enabled,
 	Settings &settings = Settings::Global());
 [[nodiscard]] rpl::producer<bool> HideAdsAndPromosEnabledValue(
+	const Settings &settings = Settings::Global());
+
+bool SetMoreRecentStickers(
+	bool enabled,
+	Settings &settings = Settings::Global());
+[[nodiscard]] int LocalRecentStickersLimit(
+	int nativeLimit,
+	AuthenticPremiumStatus status,
 	const Settings &settings = Settings::Global());
 
 [[nodiscard]] bool RetainNativeServerPremiumBehavior(

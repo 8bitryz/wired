@@ -10,13 +10,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <rpl/distinct_until_changed.h>
 #include <rpl/map.h>
 
+#include <algorithm>
+
 namespace WiredGram {
 namespace {
+
+constexpr auto kMoreRecentStickers = QStringView(u"moreRecentStickers");
+constexpr auto kExtendedRecentLimit = 100;
 
 [[nodiscard]] LocalPremiumConfig ParseLocalPremiumConfig(
 		const QJsonObject &section) {
 	const auto hideAds = section.value(kHideAdsAndPromosSettingKey);
 	return {
+		.moreRecentStickers = section.value(kMoreRecentStickers).toBool(),
 		.hideAdsAndPromos = hideAds.isBool()
 			? hideAds.toBool()
 			: kHideAdsAndPromosDefault,
@@ -26,9 +32,8 @@ namespace {
 } // namespace
 
 LocalPremiumConfig ReadLocalPremiumConfig(const Settings &settings) {
-	return {
-		.hideAdsAndPromos = HideAdsAndPromosEnabled(settings),
-	};
+	return ParseLocalPremiumConfig(
+		settings.sectionObject(Settings::Section::LocalPremium));
 }
 
 rpl::producer<LocalPremiumConfig> LocalPremiumConfigValue(
@@ -60,6 +65,24 @@ rpl::producer<bool> HideAdsAndPromosEnabledValue(const Settings &settings) {
 	) | rpl::map([](const LocalPremiumConfig &config) {
 		return config.hideAdsAndPromos;
 	}) | rpl::distinct_until_changed();
+}
+
+bool SetMoreRecentStickers(bool enabled, Settings &settings) {
+	return settings.setBool(
+		Settings::Section::LocalPremium,
+		kMoreRecentStickers.toString(),
+		enabled);
+}
+
+int LocalRecentStickersLimit(
+		int nativeLimit,
+		AuthenticPremiumStatus status,
+		const Settings &settings) {
+	return ShouldApplyLocalPremiumGate(
+		status,
+		ReadLocalPremiumConfig(settings).moreRecentStickers)
+		? std::max(nativeLimit, kExtendedRecentLimit)
+		: nativeLimit;
 }
 
 bool RetainNativeServerPremiumBehavior(AuthenticPremiumStatus status) {

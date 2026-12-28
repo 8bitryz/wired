@@ -56,6 +56,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/power_saving.h"
 #include "ui/ui_utility.h"
 #include "window/window_session_controller.h" // GifPauseReason.
+#include "wiredgram/wiredgram_local_premium.h"
 
 #include "styles/style_chat_helpers.h"
 #include "styles/style_window.h"
@@ -3843,8 +3844,13 @@ auto StickersListWidget::collectRecentStickers() -> std::vector<Sticker> {
 	result.reserve(cloudCount + recent.size() + customCount);
 	_custom.reserve(cloudCount + recent.size() + customCount);
 
+	const auto limit = _isMasks
+		? kRecentDisplayLimit
+		: WiredGram::LocalRecentStickersLimit(
+			kRecentDisplayLimit,
+			{ session().isPremiumReal() });
 	auto add = [&](not_null<DocumentData*> document, bool custom) {
-		if (result.size() >= kRecentDisplayLimit
+		if (int(result.size()) >= limit
 			&& !OptionUnlimitedRecentStickers.value()) {
 			return;
 		}
