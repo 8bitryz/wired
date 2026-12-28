@@ -88,6 +88,13 @@ wiredgram_add_unit_test(test_wiredgram_local_db
         tdesktop::wiredgram_sqlite
 )
 
+wiredgram_add_unit_test(test_wiredgram_material_you_palette
+    SOURCES
+        wiredgram/tests/test_wiredgram_material_you_palette.cpp
+    DEFINITIONS
+        WIREDGRAM_TELEGRAM_ROOT="${src_loc}/.."
+)
+
 wiredgram_add_unit_test(test_wiredgram_profile_paths
     SOURCES
         wiredgram/tests/test_wiredgram_profile_paths.cpp

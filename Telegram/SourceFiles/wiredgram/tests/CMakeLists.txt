@@ -16,6 +16,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core)
 
 get_filename_component(telegram_loc "${CMAKE_CURRENT_SOURCE_DIR}/../../.." REALPATH)
 get_filename_component(src_loc "${telegram_loc}/SourceFiles" REALPATH)
+get_filename_component(third_party_loc "${telegram_loc}/ThirdParty" REALPATH)
 
 set(WIREDGRAM_STANDALONE_TESTS TRUE)
 
@@ -58,5 +59,6 @@ elseif (MSVC)
     )
 endif()
 
+include(${telegram_loc}/cmake/lib_material_color_utilities.cmake)
 include(${telegram_loc}/cmake/wiredgram_core.cmake)
 include(${telegram_loc}/cmake/wiredgram_tests.cmake)

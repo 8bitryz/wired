@@ -16,6 +16,8 @@ set(wiredgram_core_sources
     wiredgram/wiredgram_files.h
     wiredgram/wiredgram_local_database.cpp
     wiredgram/wiredgram_local_database.h
+    wiredgram/wiredgram_material_you_palette.cpp
+    wiredgram/wiredgram_material_you_palette.h
     wiredgram/wiredgram_profile_paths.cpp
     wiredgram/wiredgram_profile_paths.h
     wiredgram/wiredgram_settings.cpp
@@ -35,6 +37,7 @@ if (WIREDGRAM_STANDALONE_TESTS)
         wiredgram_standalone_base
     PRIVATE
         tdesktop::wiredgram_sqlite
+        tdesktop::lib_material_color_utilities
     )
 else()
     init_non_host_target(wiredgram_core)
@@ -51,5 +54,6 @@ else()
         desktop-app::lib_base
     PRIVATE
         tdesktop::wiredgram_sqlite
+        tdesktop::lib_material_color_utilities
     )
 endif()
