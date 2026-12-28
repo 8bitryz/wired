@@ -2968,6 +2968,8 @@ PRIVATE
     window/themes/window_themes_embedded.h
     window/themes/window_themes_generate_name.cpp
     window/themes/window_themes_generate_name.h
+    wiredgram/wiredgram_deleted_archive_bridge.cpp
+    wiredgram/wiredgram_deleted_archive_bridge.h
     apiwrap.cpp
     apiwrap.h
     config.h

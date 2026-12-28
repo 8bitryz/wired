@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/text_options.h"
 #include "ui/text/text_utilities.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_deleted_archive.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_credits.h"
@@ -529,14 +530,23 @@ void BottomInfo::layoutDateText() {
 		: _data.scheduleRepeatPeriod
 		? (SchedulePeriodText(_data.scheduleRepeatPeriod) + ' ')
 		: QString();
+	const auto deletedMark = (_data.flags & Data::Flag::WiredGramDeleted)
+		? _reactionsOwner->session()
+			.wiredgramDeletedArchive()
+			.deletedMark()
+			.trimmed()
+		: QString();
+	const auto deletedPrefix = !deletedMark.isEmpty()
+		? (deletedMark + ' ')
+		: QString();
 	const auto author = _data.author;
 	const auto prefix = !author.isEmpty() ? u", "_q : QString();
-	const auto date = editedPrimary
+	const auto date = deletedPrefix + (editedPrimary
 		? FormatEditedDate(_data.date, _data.editedDate)
 		: edited + ((_data.flags
 			& (Data::Flag::ForwardedDate | Data::Flag::FullDate))
 		? Ui::FormatDateTimeSavedFrom(_data.date)
-		: QLocale().toString(_data.date.time(), QLocale::ShortFormat));
+		: QLocale().toString(_data.date.time(), QLocale::ShortFormat)));
 	const auto afterAuthor = prefix + date;
 	const auto afterAuthorWidth = st::msgDateFont->width(afterAuthor);
 	const auto authorWidth = st::msgDateFont->width(author);
@@ -704,6 +714,9 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 	}
 	if (item->isSponsored()) {
 		result.flags |= Flag::Sponsored;
+	}
+	if (item->isWiredGramDeleted()) {
+		result.flags |= Flag::WiredGramDeleted;
 	}
 	if (item->isPinned() && message->context() != Context::Pinned) {
 		result.flags |= Flag::Pinned;

@@ -284,9 +284,11 @@ public:
 	[[nodiscard]] PeerData *peerLoaded(PeerId id) const;
 	[[nodiscard]] PeerData *peerLoaded(UserId id) const = delete;
 	[[nodiscard]] UserData *userLoaded(UserId id) const;
+	[[nodiscard]] UserData *userMinimalLoaded(UserId id) const;
 	[[nodiscard]] ChatData *chatLoaded(ChatId id) const;
 	[[nodiscard]] ChannelData *channelLoaded(ChannelId id) const;
 	[[nodiscard]] UserData *userLoaded(PeerId id) const = delete;
+	[[nodiscard]] UserData *userMinimalLoaded(PeerId id) const = delete;
 	[[nodiscard]] ChatData *chatLoaded(PeerId id) const = delete;
 	[[nodiscard]] ChannelData *channelLoaded(PeerId id) const = delete;
 

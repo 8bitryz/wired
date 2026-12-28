@@ -12,10 +12,14 @@ add_library(tdesktop::wiredgram_core ALIAS wiredgram_core)
 set(wiredgram_core_sources
     wiredgram/wiredgram_account_safety.cpp
     wiredgram/wiredgram_account_safety.h
+    wiredgram/wiredgram_deleted_archive.cpp
+    wiredgram/wiredgram_deleted_archive.h
     wiredgram/wiredgram_files.cpp
     wiredgram/wiredgram_files.h
     wiredgram/wiredgram_ghost_mode.cpp
     wiredgram/wiredgram_ghost_mode.h
+    wiredgram/wiredgram_hidden_participants.cpp
+    wiredgram/wiredgram_hidden_participants.h
     wiredgram/wiredgram_icon_pack_archive.cpp
     wiredgram/wiredgram_icon_pack_archive.h
     wiredgram/wiredgram_icon_pack_bridge.cpp

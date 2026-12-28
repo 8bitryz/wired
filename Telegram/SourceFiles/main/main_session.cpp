@@ -67,7 +67,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_lock_widgets.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_deleted_archive.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
+#include "wiredgram/wiredgram_hidden_participants.h"
 #include "wiredgram/wiredgram_settings.h"
 
 #include "styles/style_layers.h"
@@ -115,6 +117,14 @@ Session::Session(
 	WiredGram::Settings::Global(),
 	_userId.bare,
 	local().wiredgramDatabase()))
+, _wiredgramDeletedArchive(std::make_unique<WiredGram::DeletedMessageArchive>(
+	WiredGram::Settings::Global(),
+	_userId.bare,
+	local().wiredgramDatabase(),
+	_wiredgramGhost.get()))
+, _wiredgramHiddenParticipants(
+	std::make_unique<WiredGram::HiddenParticipantsStore>(
+		WiredGram::Settings::Global()))
 , _changes(std::make_unique<Data::Changes>(this))
 , _api(std::make_unique<ApiWrap>(this))
 , _updates(std::make_unique<Api::Updates>(this))
@@ -333,6 +343,8 @@ void Session::finishLogout() {
 	Wallet::CloseWallet(this);
 	unlockTerms();
 	_wiredgramGhost->clearLocalState();
+	_wiredgramDeletedArchive->clearLocalState();
+	_wiredgramHiddenParticipants->clearAll();
 	data().stories().drafts().clear();
 	data().stories().editSources().clear();
 	data().clear();

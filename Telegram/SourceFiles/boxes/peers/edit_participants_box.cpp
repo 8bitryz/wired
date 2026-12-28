@@ -36,11 +36,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/menu/menu_multiline_action.h"
 #include "ui/widgets/popup_menu.h"
+#include "ui/wrap/vertical_layout.h"
 #include "ui/vertical_list.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_hidden_participants.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_menu_icons.h"
+
+#include <rpl/combine.h>
+#include <rpl/conditional.h>
+#include <rpl/distinct_until_changed.h>
+#include <rpl/mappers.h>
 
 namespace {
 
@@ -1378,6 +1385,7 @@ auto ParticipantsBoxController::saveState() const
 	my->groupByRole = _groupByRole.current();
 	my->adminsPreloaded = _adminsPreloaded;
 	my->wasPreloadingAdmins = (_adminsRequestId != 0);
+	my->hiddenAdminUserIds = _hiddenAdminUserIds;
 	if (const auto search = searchController()) {
 		my->searchState = search->saveState();
 	}
@@ -1440,6 +1448,7 @@ void ParticipantsBoxController::restoreState(
 		_allLoaded = my->allLoaded;
 		_adminsPreloaded = my->adminsPreloaded;
 		_groupByRole = my->groupByRole;
+		_hiddenAdminUserIds = std::move(my->hiddenAdminUserIds);
 		if (const auto search = searchController()) {
 			search->restoreState(std::move(my->searchState));
 		}
@@ -1451,6 +1460,9 @@ void ParticipantsBoxController::restoreState(
 		}
 		const auto was = _fullCountValue.current();
 		PeerListController::restoreState(std::move(state));
+		if (isHiddenParticipantsMode()) {
+			setupHiddenParticipantsMode();
+		}
 		const auto now = delegate()->peerListFullRowsCount();
 		if (now > 0 || _allLoaded) {
 			refreshDescription();
@@ -1517,19 +1529,54 @@ void ParticipantsBoxController::prepare() {
 	}
 
 	if (_role == Role::Profile) {
-		auto visible = _peer->isMegagroup()
-			? Info::Profile::CanViewParticipantsValue(_peer->asMegagroup())
-			: rpl::single(true);
-		std::move(visible) | rpl::on_next([=](bool visible) {
-			if (!visible) {
-				_onlineCountValue = 0;
-				_onlineSorter = nullptr;
-			} else if (!_onlineSorter) {
+		if (const auto megagroup = _peer->asMegagroup()) {
+			rpl::combine(
+				Info::Profile::CanViewParticipantsValue(megagroup),
+				megagroup->session().changes().peerFlagsValue(
+					megagroup,
+					Data::PeerUpdate::Flag::Rights),
+				megagroup->flagsValue(),
+				WiredGram::HiddenParticipantsEnabledValue(),
+				[=](bool visible, const auto &, const auto &, bool) {
+					return std::pair(visible, isHiddenParticipantsMode());
+				}
+			) | rpl::distinct_until_changed(
+			) | rpl::on_next([=](std::pair<bool, bool> state) {
+				if (!state.first) {
+					_onlineCountValue = 0;
+					_onlineSorter = nullptr;
+				} else if (!_onlineSorter) {
+					_onlineSorter = std::make_unique<ParticipantsOnlineSorter>(
+						_peer,
+						delegate());
+					_onlineCountValue = _onlineSorter->onlineCountValue();
+				}
+				unload();
+				rebuild();
+			}, lifetime());
+		} else {
+			if (!_onlineSorter) {
 				_onlineSorter = std::make_unique<ParticipantsOnlineSorter>(
 					_peer,
 					delegate());
 				_onlineCountValue = _onlineSorter->onlineCountValue();
 			}
+			unload();
+			rebuild();
+		}
+	} else if (_role == Role::Members && _peer->isMegagroup()) {
+		const auto megagroup = _peer->asMegagroup();
+		rpl::combine(
+			megagroup->session().changes().peerFlagsValue(
+				megagroup,
+				Data::PeerUpdate::Flag::Rights),
+			megagroup->flagsValue(),
+			WiredGram::HiddenParticipantsEnabledValue(),
+			[=](const auto &, const auto &, bool) {
+				return isHiddenParticipantsMode();
+			}
+		) | rpl::distinct_until_changed(
+		) | rpl::on_next([=](bool) {
 			unload();
 			rebuild();
 		}, lifetime());
@@ -1597,12 +1644,16 @@ void ParticipantsBoxController::unload() {
 	_allLoaded = false;
 	_adminsPreloaded = false;
 	_offset = 0;
+	_hiddenParticipantsLifetime.destroy();
+	_hiddenAdminUserIds.clear();
+	_hiddenDiscoveredCount = 0;
 }
 
 void ParticipantsBoxController::rebuild() {
 	if (const auto chat = _peer->asChat()) {
 		prepareChatRows(chat);
 	} else {
+		setupHiddenParticipantsMode();
 		loadMoreRows();
 		preloadAdmins();
 	}
@@ -1779,8 +1830,11 @@ void ParticipantsBoxController::loadMoreRows() {
 		return;
 	}
 
+	const auto hiddenMode = isHiddenParticipantsMode();
 	const auto filter = [&] {
-		if (_role == Role::Members || _role == Role::Profile) {
+		if (hiddenMode) {
+			return MTP_channelParticipantsAdmins();
+		} else if (_role == Role::Members || _role == Role::Profile) {
 			return MTP_channelParticipantsRecent();
 		} else if (_role == Role::Admins) {
 			return MTP_channelParticipantsAdmins();
@@ -1791,7 +1845,7 @@ void ParticipantsBoxController::loadMoreRows() {
 	}();
 
 	// First query is small and fast, next loads a lot of rows.
-	const auto perPage = (_offset > 0)
+	const auto perPage = (hiddenMode || _offset > 0)
 		? kParticipantsPerPage
 		: kParticipantsFirstPageCount;
 	const auto participantsHash = uint64(0);
@@ -1818,6 +1872,12 @@ void ParticipantsBoxController::loadMoreRows() {
 			for (const auto &data : list) {
 				if (const auto participant = _additional.applyParticipant(
 						data)) {
+					if (hiddenMode) {
+						if (const auto user = participant->asUser()) {
+							_hiddenAdminUserIds.insert(
+								peerToUser(user->id).bare);
+						}
+					}
 					if (appendRow(participant)) {
 						added = true;
 					}
@@ -1825,20 +1885,30 @@ void ParticipantsBoxController::loadMoreRows() {
 			}
 			if (const auto size = list.size()) {
 				_offset += size;
+				if (hiddenMode && size < perPage) {
+					_allLoaded = true;
+					_adminsPreloaded = true;
+				}
 			} else {
 				// To be sure - wait for a whole empty result list.
 				_allLoaded = true;
+				if (hiddenMode) {
+					_adminsPreloaded = true;
+				}
 			}
 		}, [](const MTPDchannels_channelParticipantsNotModified &) {
 			LOG(("API Error: "
 				"channels.channelParticipantsNotModified received!"));
 		});
+		if (hiddenMode) {
+			mergeHiddenParticipants();
+		}
 		if (_offset > 0 && _role == Role::Admins && channel->isMegagroup()) {
 			if (channel->mgInfo->admins.empty() && channel->mgInfo->adminsLoaded) {
 				channel->mgInfo->adminsLoaded = false;
 			}
 		}
-		if (!firstLoad && !added) {
+		if (!hiddenMode && !firstLoad && !added) {
 			_allLoaded = true;
 		}
 		if (_allLoaded
@@ -2675,6 +2745,8 @@ void ParticipantsBoxController::fullListRefresh() {
 		delegate()->peerListRemoveRow(
 			delegate()->peerListRowAt(count - 1));
 	}
+	_hiddenAdminUserIds.clear();
+	setupHiddenParticipantsMode();
 	loadMoreRows();
 	refreshRows();
 }
@@ -2730,6 +2802,7 @@ void ParticipantsBoxController::preloadAdmins() {
 	if (_adminsPreloaded
 		|| _adminsRequestId
 		|| !_groupByRole.current()
+		|| isHiddenParticipantsMode()
 		|| (_role != Role::Profile && _role != Role::Members)) {
 		return;
 	}
@@ -2806,6 +2879,169 @@ auto ParticipantsBoxController::groupByRoleAvailableValue() const
 		return Info::Profile::CanViewParticipantsValue(_peer->asMegagroup());
 	}
 	return rpl::single(true);
+}
+
+bool ParticipantsBoxController::isHiddenParticipantsMode() const {
+	if (_role != Role::Profile && _role != Role::Members) {
+		return false;
+	}
+	const auto megagroup = _peer->asMegagroup();
+	return megagroup
+		&& !megagroup->canViewMembers()
+		&& (megagroup->flags() & ChannelDataFlag::ParticipantsHidden)
+		&& WiredGram::HiddenParticipantsEnabled();
+}
+
+void ParticipantsBoxController::setupHiddenParticipantsMode() {
+	_hiddenParticipantsLifetime.destroy();
+
+	const auto megagroup = _peer->asMegagroup();
+	if (!isHiddenParticipantsMode() || !megagroup) {
+		_hiddenDiscoveredCount = 0;
+		if (_role == Role::Profile) {
+			delegate()->peerListSetAboveWidget(nullptr);
+		} else if (_role == Role::Members && megagroup) {
+			delegate()->peerListSetAboveWidget(
+				CreateMembersVisibleButton(megagroup));
+		}
+		return;
+	}
+
+	if (const auto history = megagroup->owner().historyLoaded(megagroup)) {
+		history->collectLoadedHiddenParticipants();
+	}
+
+	auto &store = megagroup->session().wiredgramHiddenParticipants();
+	const auto channelId = peerToChannel(megagroup->id).bare;
+	if (megagroup->amIn()) {
+		const auto self = megagroup->session().user();
+		store.observe({
+			.scope = {
+				.channelId = channelId,
+				.isMegagroup = true,
+				.canViewMembers = false,
+			},
+			.userId = peerToUser(self->id).bare,
+			.senderKind = WiredGram::HiddenParticipantSenderKind::User,
+			.source = WiredGram::HiddenParticipantSource::SelfMembership,
+			.seenAt = int64(base::unixtime::now()),
+			.profile = {
+				.accessHash = self->accessHash(),
+				.firstName = self->firstName,
+				.lastName = self->lastName,
+				.username = self->username(),
+			},
+		});
+	}
+
+	auto note = object_ptr<Ui::VerticalLayout>((QWidget*)nullptr);
+	auto noteText = rpl::conditional(
+		_hiddenDiscoveredCount.value() | rpl::map(rpl::mappers::_1 > 0),
+		tr::lng_profile_hidden_participants_note(
+			lt_count_decimal,
+			_hiddenDiscoveredCount.value() | tr::to_count()),
+		tr::lng_profile_hidden_participants_note_empty());
+	Ui::AddDividerText(note.data(), std::move(noteText));
+	delegate()->peerListSetAboveWidget(std::move(note));
+
+	mergeHiddenParticipants();
+	resort();
+
+	store.channelChanges(
+		channelId
+	) | rpl::on_next([=](const WiredGram::HiddenParticipantChange &change) {
+		using Kind = WiredGram::HiddenParticipantChange::Kind;
+		if (!isHiddenParticipantsMode()) {
+			return;
+		}
+		if (change.kind == Kind::Upserted) {
+			if (const auto user = megagroup->owner().userMinimalLoaded(
+					UserId(change.userId))) {
+				if (appendRow(user)) {
+					resort();
+				}
+			}
+			refreshHiddenParticipantsNote();
+			refreshRows();
+		} else if (change.kind == Kind::Removed) {
+			_hiddenAdminUserIds.remove(change.userId);
+			if (const auto row = delegate()->peerListFindRow(
+					peerFromUser(UserId(change.userId)).value)) {
+				delegate()->peerListRemoveRow(row);
+			}
+			refreshHiddenParticipantsNote();
+			refreshRows();
+		} else if (change.kind == Kind::ChannelPurged
+			|| change.kind == Kind::ClearedAll) {
+			auto i = 0;
+			while (i < delegate()->peerListFullRowsCount()) {
+				const auto row = delegate()->peerListRowAt(i);
+				const auto user = row->peer()->asUser();
+				const auto uid = user
+					? peerToUser(user->id).bare
+					: uint64(0);
+				if (uid != 0 && !_hiddenAdminUserIds.contains(uid)) {
+					delegate()->peerListRemoveRow(row);
+				} else {
+					++i;
+				}
+			}
+			refreshHiddenParticipantsNote();
+			refreshRows();
+		}
+	}, _hiddenParticipantsLifetime);
+}
+
+void ParticipantsBoxController::mergeHiddenParticipants() {
+	const auto megagroup = _peer->asMegagroup();
+	if (!isHiddenParticipantsMode() || !megagroup) {
+		_hiddenDiscoveredCount = 0;
+		return;
+	}
+	const auto adminIds = std::vector<uint64>(
+		_hiddenAdminUserIds.begin(),
+		_hiddenAdminUserIds.end());
+	const auto merged = megagroup->session()
+		.wiredgramHiddenParticipants()
+		.mergeForChannel(
+			peerToChannel(megagroup->id).bare,
+			adminIds);
+	auto discoveredVisible = 0;
+	for (const auto userId : merged.userIds) {
+		if (_hiddenAdminUserIds.contains(userId)) {
+			continue;
+		}
+		if (const auto user = megagroup->owner().userMinimalLoaded(
+				UserId(userId))) {
+			appendRow(user);
+			++discoveredVisible;
+		}
+	}
+	_hiddenDiscoveredCount = discoveredVisible;
+}
+
+void ParticipantsBoxController::refreshHiddenParticipantsNote() {
+	const auto megagroup = _peer->asMegagroup();
+	if (!isHiddenParticipantsMode() || !megagroup) {
+		_hiddenDiscoveredCount = 0;
+		return;
+	}
+	const auto adminIds = std::vector<uint64>(
+		_hiddenAdminUserIds.begin(),
+		_hiddenAdminUserIds.end());
+	const auto merged = megagroup->session()
+		.wiredgramHiddenParticipants()
+		.mergeForChannel(
+			peerToChannel(megagroup->id).bare,
+			adminIds);
+	auto discoveredVisible = 0;
+	for (const auto userId : merged.userIds) {
+		if (!_hiddenAdminUserIds.contains(userId)
+			&& megagroup->owner().userMinimalLoaded(UserId(userId))) {
+			++discoveredVisible;
+		}
+	}
+	_hiddenDiscoveredCount = discoveredVisible;
 }
 
 ParticipantsBoxSearchController::ParticipantsBoxSearchController(

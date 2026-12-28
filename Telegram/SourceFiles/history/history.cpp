@@ -40,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_histories.h"
 #include "data/data_history_messages.h"
 #include "data/data_media_types.h"
+#include "data/data_message_reactions.h"
 #include "data/data_photo.h"
 #include "data/data_poll.h"
 #include "data/data_replies_list.h"
@@ -80,7 +81,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/painter.h" // remove when History::paintUserpic accepts QPainter
 #include "window/notifications_manager.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_deleted_archive_bridge.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
+#include "wiredgram/wiredgram_hidden_participants.h"
 
 #include "styles/style_dialogs.h"
 
@@ -125,6 +128,164 @@ using UpdateFlag = Data::HistoryUpdate::Flag;
 		&& bot->isBot()
 		&& bot->botInfo
 		&& bot->botInfo->supportsGuestChat) ? bot : nullptr;
+}
+
+[[nodiscard]] WiredGram::HiddenParticipantChannelScope HiddenChannelScope(
+		not_null<ChannelData*> channel) {
+	return {
+		.channelId = peerToChannel(channel->id).bare,
+		.isMegagroup = channel->isMegagroup(),
+		.canViewMembers = channel->canViewMembers(),
+	};
+}
+
+void ObserveHiddenParticipantUser(
+		not_null<ChannelData*> megagroup,
+		UserData *user,
+		WiredGram::HiddenParticipantSource source,
+		TimeId seenAt) {
+	if (!user || !user->isMinimalLoaded()) {
+		return;
+	}
+	megagroup->session().wiredgramHiddenParticipants().observe({
+		.scope = HiddenChannelScope(megagroup),
+		.userId = peerToUser(user->id).bare,
+		.senderKind = WiredGram::HiddenParticipantSenderKind::User,
+		.source = source,
+		.seenAt = int64(seenAt),
+		.profile = {
+			.accessHash = user->accessHash(),
+			.firstName = user->firstName,
+			.lastName = user->lastName,
+			.username = user->username(),
+		},
+	});
+}
+
+void ObserveHiddenParticipantsFromItem(
+		not_null<History*> history,
+		not_null<HistoryItem*> item,
+		WiredGram::HiddenParticipantSource authorSource) {
+	const auto megagroup = history->peer->asMegagroup();
+	if (!megagroup
+		|| megagroup->canViewMembers()
+		|| !megagroup->session().wiredgramHiddenParticipants().enabled()
+		|| item->isEmpty()
+		|| item->isFakeHistoryItem()
+		|| item->isAdminLogEntry()) {
+		return;
+	}
+
+	const auto seenAt = item->date();
+	if (!item->isService()
+		&& item->isRegular()
+		&& !item->Has<HistoryMessageGuestChat>()
+		&& !item->isGuestChatBotMessage()
+		&& item->hasRealFromId()) {
+		ObserveHiddenParticipantUser(
+			megagroup,
+			item->from()->asUser(),
+			authorSource,
+			seenAt);
+	}
+
+	if (const auto reply = item->Get<HistoryMessageReply>()) {
+		const auto &fields = reply->fields();
+		const auto sameGroupReply = !fields.storyId
+			&& (!fields.externalPeerId
+				|| fields.externalPeerId == history->peer->id)
+			&& !fields.externalSenderId
+			&& fields.externalSenderName.isEmpty();
+		if (sameGroupReply) {
+			const auto target = reply->resolvedMessage
+				? reply->resolvedMessage.get()
+				: (fields.messageId
+					? history->owner().message(
+						history->peer->id,
+						fields.messageId)
+					: nullptr);
+			if (target
+				&& target->history() == history
+				&& !target->isService()
+				&& !target->Has<HistoryMessageGuestChat>()
+				&& !target->isGuestChatBotMessage()
+				&& target->hasRealFromId()) {
+				ObserveHiddenParticipantUser(
+					megagroup,
+					target->from()->asUser(),
+					WiredGram::HiddenParticipantSource::ReplyHeader,
+					seenAt);
+			}
+		}
+	}
+
+	for (const auto &pair : item->recentReactions()) {
+		for (const auto &recent : pair.second) {
+			ObserveHiddenParticipantUser(
+				megagroup,
+				recent.peer->asUser(),
+				WiredGram::HiddenParticipantSource::RecentReaction,
+				seenAt);
+		}
+	}
+}
+
+void ObserveHiddenParticipantServiceAction(
+		not_null<History*> history,
+		not_null<HistoryItem*> item,
+		const MTPDmessageService &data) {
+	const auto megagroup = history->peer->asMegagroup();
+	if (!megagroup || megagroup->canViewMembers() || item->isAdminLogEntry()) {
+		return;
+	}
+	const auto seenAt = item->date();
+	const auto observeFrom = [&] {
+		if (!item->Has<HistoryMessageGuestChat>()
+			&& !item->isGuestChatBotMessage()
+			&& item->hasRealFromId()) {
+			ObserveHiddenParticipantUser(
+				megagroup,
+				item->from()->asUser(),
+				WiredGram::HiddenParticipantSource::ServiceAction,
+				seenAt);
+		}
+	};
+	data.vaction().match([&](const MTPDmessageActionChatAddUser &action) {
+		observeFrom();
+		for (const auto &userId : action.vusers().v) {
+			ObserveHiddenParticipantUser(
+				megagroup,
+				history->owner().userMinimalLoaded(userId.v),
+				WiredGram::HiddenParticipantSource::ServiceAction,
+				seenAt);
+		}
+	}, [&](const MTPDmessageActionChatJoinedByLink &) {
+		observeFrom();
+	}, [&](const MTPDmessageActionChatJoinedByRequest &) {
+		observeFrom();
+	}, [&](const MTPDmessageActionChatJoinedViaCommunity &) {
+		observeFrom();
+	}, [&](const MTPDmessageActionInviteToGroupCall &action) {
+		observeFrom();
+		for (const auto &userId : action.vusers().v) {
+			ObserveHiddenParticipantUser(
+				megagroup,
+				history->owner().userMinimalLoaded(userId.v),
+				WiredGram::HiddenParticipantSource::ServiceAction,
+				seenAt);
+		}
+	}, [&](const MTPDmessageActionBoostApply &) {
+		observeFrom();
+	}, [&](const MTPDmessageActionChatDeleteUser &action) {
+		const auto uid = uint64(action.vuser_id().v);
+		const auto channelId = peerToChannel(megagroup->id).bare;
+		auto &store = megagroup->session().wiredgramHiddenParticipants();
+		store.evictParticipant(channelId, uid, int64(seenAt));
+		if (uid == megagroup->session().userId().bare) {
+			store.purgeChannel(channelId);
+		}
+	}, [](const auto &) {
+	});
 }
 
 [[nodiscard]] std::unique_ptr<Data::Draft> CloneDraftForThread(
@@ -630,11 +791,13 @@ not_null<HistoryItem*> History::createItem(
 		if (result->needsUpdateForVideoQualities(message)) {
 			owner().updateEditedMessage(message);
 		}
+		WiredGram::CaptureIncomingMessage(this, result, message);
 		return result;
 	}
 	const auto result = message.match([&](const auto &data) {
 		return makeMessage(id, data, localFlags);
 	});
+	WiredGram::CaptureIncomingMessage(this, result, message);
 	if (newMessage && result->out() && result->isRegular()) {
 		session().topPeers().increment(peer, result->date());
 		if (result->starsPaid()) {
@@ -646,6 +809,18 @@ not_null<HistoryItem*> History::createItem(
 			session().topGuestChatBots().increment(bot, result->date());
 		}
 	}
+	if (message.type() == mtpc_messageService) {
+		ObserveHiddenParticipantServiceAction(
+			this,
+			result,
+			message.c_messageService());
+	}
+	ObserveHiddenParticipantsFromItem(
+		this,
+		result,
+		newMessage
+			? WiredGram::HiddenParticipantSource::MessageAuthor
+			: WiredGram::HiddenParticipantSource::HistorySweep);
 	return result;
 }
 
@@ -721,7 +896,9 @@ not_null<HistoryItem*> History::insertItem(
 }
 
 void History::destroyMessage(not_null<HistoryItem*> item) {
-	Expects(item->isHistoryEntry() || !item->mainView());
+	if (!item->isHistoryEntry() && item->mainView()) {
+		item->removeMainView();
+	}
 
 	const auto wasLastKeyboard = (item->id == lastKeyboardId);
 	if (item->isHistoryEntry()) {
@@ -909,8 +1086,29 @@ not_null<HistoryItem*> History::addNewItem(
 	if (const auto sublist = item->savedSublist()) {
 		sublist->applyMaybeLast(item);
 	}
+	ObserveHiddenParticipantsFromItem(
+		this,
+		item,
+		WiredGram::HiddenParticipantSource::MessageAuthor);
 
 	return item;
+}
+
+void History::collectLoadedHiddenParticipants() {
+	const auto megagroup = peer->asMegagroup();
+	if (!megagroup
+		|| megagroup->canViewMembers()
+		|| !session().wiredgramHiddenParticipants().enabled()) {
+		return;
+	}
+	for (const auto &block : blocks) {
+		for (const auto &view : block->messages) {
+			ObserveHiddenParticipantsFromItem(
+				this,
+				view->data(),
+				WiredGram::HiddenParticipantSource::HistorySweep);
+		}
+	}
 }
 
 void History::checkForLoadedAtTop(not_null<HistoryItem*> added) {
@@ -1289,6 +1487,7 @@ void History::applyMessageChanges(
 void History::applyServiceChanges(
 		not_null<HistoryItem*> item,
 		const MTPDmessageService &data) {
+	ObserveHiddenParticipantServiceAction(this, item, data);
 	const auto replyTo = data.vreply_to();
 	const auto processJoinedUser = [&](
 			not_null<ChannelData*> megagroup,
@@ -1914,6 +2113,15 @@ void History::addEdgesToSharedMedia() {
 void History::addOlderSlice(const QVector<MTPMessage> &slice) {
 	if (slice.isEmpty()) {
 		_loadedAtTop = true;
+		auto resurrected = std::vector<not_null<HistoryItem*>>();
+		WiredGram::MergeDeletedIntoCreatedItems(
+			this,
+			resurrected,
+			true,
+			loadedAtBottom());
+		if (!resurrected.empty()) {
+			addCreatedOlderSlice(resurrected);
+		}
 		checkLocalMessages();
 		return;
 	}
@@ -1928,7 +2136,13 @@ void History::addOlderSlice(const QVector<MTPMessage> &slice) {
 		}
 	}
 
-	if (const auto added = createItems(slice); !added.empty()) {
+	auto added = createItems(slice);
+	WiredGram::MergeDeletedIntoCreatedItems(
+		this,
+		added,
+		false,
+		loadedAtBottom());
+	if (!added.empty()) {
 		addCreatedOlderSlice(added);
 	} else {
 		// If no items were added it means we've loaded everything old.
@@ -1970,7 +2184,13 @@ void History::addNewerSlice(const QVector<MTPMessage> &slice) {
 		}
 	}
 
-	if (const auto added = createItems(slice); !added.empty()) {
+	auto added = createItems(slice);
+	WiredGram::MergeDeletedIntoCreatedItems(
+		this,
+		added,
+		loadedAtTop(),
+		slice.isEmpty());
+	if (!added.empty()) {
 		Assert(!isBuildingFrontBlock());
 
 		for (const auto &item : added) {

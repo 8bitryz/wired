@@ -41,6 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "tgw/tgw_storage.h"
 #include "ui/unread_badge.h"
 #include "window/notifications_manager.h"
+#include "wiredgram/wiredgram_hidden_participants.h"
 
 namespace {
 
@@ -202,6 +203,10 @@ void ChannelData::setFlags(ChannelDataFlags which) {
 		mgInfo->ensureForum(this);
 	}
 	_flags.set(which);
+	if (isMegagroup() && (diff & (Flag::Left | Flag::Forbidden)) && !amIn()) {
+		session().wiredgramHiddenParticipants().purgeChannel(
+			peerToChannel(id).bare);
+	}
 	if (diff & (Flag::Left | Flag::Forbidden)) {
 		if (const auto chat = getMigrateFromChat()) {
 			session().changes().peerUpdated(chat, UpdateFlag::Migration);

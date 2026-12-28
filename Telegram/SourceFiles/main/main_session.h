@@ -90,7 +90,9 @@ class Session;
 } // namespace Wallet
 
 namespace WiredGram {
+class DeletedMessageArchive;
 class GhostModePolicy;
+class HiddenParticipantsStore;
 } // namespace WiredGram
 
 namespace Main {
@@ -235,6 +237,13 @@ public:
 	[[nodiscard]] WiredGram::GhostModePolicy &wiredgramGhost() const {
 		return *_wiredgramGhost;
 	}
+	[[nodiscard]] WiredGram::DeletedMessageArchive &wiredgramDeletedArchive() const {
+		return *_wiredgramDeletedArchive;
+	}
+	[[nodiscard]] auto wiredgramHiddenParticipants() const
+	-> WiredGram::HiddenParticipantsStore & {
+		return *_wiredgramHiddenParticipants;
+	}
 	[[nodiscard]] SendAsPeers &sendAsPeers() const {
 		return *_sendAsPeers;
 	}
@@ -331,6 +340,9 @@ private:
 
 	const std::unique_ptr<SessionSettings> _settings;
 	const std::unique_ptr<WiredGram::GhostModePolicy> _wiredgramGhost;
+	const std::unique_ptr<WiredGram::DeletedMessageArchive> _wiredgramDeletedArchive;
+	const std::unique_ptr<WiredGram::HiddenParticipantsStore>
+		_wiredgramHiddenParticipants;
 	const std::unique_ptr<Data::Changes> _changes;
 	const std::unique_ptr<ApiWrap> _api;
 	const std::unique_ptr<Api::Updates> _updates;

@@ -36,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session_settings.h"
 #include "ui/text/format_values.h" // Ui::FormatPhone
 #include "ui/text/text_utilities.h"
+#include "wiredgram/wiredgram_hidden_participants.h"
 #include "wiredgram/wiredgram_registration_date.h"
 
 #include <QtCore/QDate>
@@ -758,7 +759,13 @@ rpl::producer<bool> CanViewParticipantsValue(
 			megagroup,
 			UpdateFlag::Rights),
 		megagroup->flagsValue(),
-		[=] { return megagroup->canViewMembers(); }
+		WiredGram::HiddenParticipantsEnabledValue(),
+		[=](const auto &, const auto &, bool hiddenEnabled) {
+			return megagroup->canViewMembers()
+				|| (hiddenEnabled
+					&& (megagroup->flags()
+						& ChannelDataFlag::ParticipantsHidden));
+		}
 	) | rpl::distinct_until_changed();
 }
 

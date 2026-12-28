@@ -59,6 +59,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "ui/effects/animations.h"
+#include "wiredgram/wiredgram_deleted_archive.h"
 #include "payments/payments_reaction_process.h" // TryAddingPaidReaction.
 #include "spellcheck/spellcheck_highlight_syntax.h"
 #include "ui/chat/chat_style.h"
@@ -2283,12 +2285,22 @@ void Element::validateText() {
 		&& _text.isEmpty() == text.empty()) {
 	} else if (_flags & Flag::ServiceMessage) {
 		const auto contextDependentText = contextDependentServiceText();
-		const auto &markedText = contextDependentText.text.empty()
+		auto markedText = contextDependentText.text.empty()
 			? text
 			: contextDependentText.text;
 		const auto &customLinks = contextDependentText.text.empty()
 			? _textItem->customTextLinks()
 			: contextDependentText.links;
+		if (_textItem->isWiredGramDeleted()) {
+			const auto mark = history()->session()
+				.wiredgramDeletedArchive()
+				.deletedMark();
+			const auto hinted = WiredGram::DeletedMessageArchive
+				::FormatServiceDeletedHint(markedText.text, mark);
+			if (hinted != markedText.text) {
+				markedText.text = hinted;
+			}
+		}
 		setTextWithLinks(markedText, customLinks);
 
 		if (const auto done = item->Get<HistoryServiceTodoCompletions>()) {
@@ -2949,6 +2961,39 @@ bool Element::usesBubblePattern(const PaintContext &context) const {
 		&& context.bubblesPattern
 		&& !context.viewport.isEmpty()
 		&& !context.bubblesPattern->pixmap.size().isEmpty();
+}
+
+float64 Element::deletedOpacity() const {
+	if (_context == Context::AdminLog) {
+		return 1.;
+	}
+	const auto &archive = history()->session().wiredgramDeletedArchive();
+	if (!archive.fadeDeletedMessages()) {
+		return 1.;
+	}
+	const auto item = data();
+	if (item->groupId() && !item->isWiredGramGroupAllDeleted()) {
+		return 1.;
+	}
+	if (!item->isWiredGramDeleted()) {
+		return 1.;
+	}
+	constexpr auto kTarget
+		= WiredGram::DeletedMessageArchive::kDeletedBubbleOpacity;
+	if (!item->wasWiredGramDeletedAnimated()) {
+		item->setWiredGramDeletedAnimated();
+		if (!_deletedFadeAnimation) {
+			_deletedFadeAnimation = std::make_unique<Ui::Animations::Simple>();
+		}
+		_deletedFadeAnimation->start(
+			[this] { repaint(); },
+			1.,
+			kTarget,
+			WiredGram::DeletedMessageArchive::kFadeDurationMs);
+	}
+	return _deletedFadeAnimation
+		? _deletedFadeAnimation->value(kTarget)
+		: kTarget;
 }
 
 bool Element::hasVisibleText() const {

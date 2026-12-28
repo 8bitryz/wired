@@ -644,6 +644,17 @@ void Service::draw(QPainter &p, PaintContext context) const {
 		return;
 	}
 
+	const auto deletedAlpha = deletedOpacity();
+	const auto savedDeletedOpacity = p.opacity();
+	if (deletedAlpha < 1.) {
+		p.setOpacity(savedDeletedOpacity * deletedAlpha);
+	}
+	const auto restoreDeletedOpacity = gsl::finally([&] {
+		if (deletedAlpha < 1.) {
+			p.setOpacity(savedDeletedOpacity);
+		}
+	});
+
 	paintHighlight(p, context, g.height());
 
 	const auto gestureShift = context.gestureHorizontal.visualTranslationFor(

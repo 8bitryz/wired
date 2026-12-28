@@ -76,6 +76,11 @@ wiredgram_add_unit_test(test_wiredgram_harness
         wiredgram/tests/test_wiredgram_harness.cpp
 )
 
+wiredgram_add_unit_test(test_wiredgram_hidden_participants
+    SOURCES
+        wiredgram/tests/test_wiredgram_hidden_participants.cpp
+)
+
 wiredgram_add_unit_test(test_wiredgram_icon_seam
     SOURCES
         wiredgram/tests/test_wiredgram_icon_seam.cpp
@@ -134,6 +139,13 @@ wiredgram_add_unit_test(test_wiredgram_icon_packs
 wiredgram_add_unit_test(test_wiredgram_account_safety
     SOURCES
         wiredgram/tests/test_wiredgram_account_safety.cpp
+)
+
+wiredgram_add_unit_test(test_wiredgram_deleted_archive
+    SOURCES
+        wiredgram/tests/test_wiredgram_deleted_archive.cpp
+    EXTRA_LIBS
+        tdesktop::wiredgram_sqlite
 )
 
 wiredgram_add_unit_test(test_wiredgram_ghost_mode

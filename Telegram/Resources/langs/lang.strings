@@ -9787,6 +9787,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_wiredgram_ghost_lock_force_offline" = "Lock send offline immediately";
 "lng_settings_wiredgram_message_archive" = "Message Archive";
 "lng_settings_wiredgram_message_archive_about" = "Preserve deleted messages and prior edit revisions in encrypted local storage.";
+"lng_settings_wiredgram_archive_save_deleted" = "Save Deleted Messages";
+"lng_settings_wiredgram_archive_include_channels" = "Include Channels";
+"lng_settings_wiredgram_archive_fade" = "Fade Deleted Messages";
+"lng_settings_wiredgram_archive_mark" = "Deleted Mark";
+"lng_settings_wiredgram_archive_mark_title" = "Deleted mark";
+"lng_settings_wiredgram_archive_mark_placeholder" = "Text shown next to deleted messages";
+"lng_settings_wiredgram_archive_mark_none" = "None";
+"lng_wiredgram_delete_keep_locally" = "Keep locally";
+"lng_wiredgram_delete_archived_sure_this" = "Do you want to permanently erase this deleted message from this device?";
+"lng_wiredgram_delete_archived_sure#one" = "Do you want to permanently erase {count} deleted message from this device?";
+"lng_wiredgram_delete_archived_sure#other" = "Do you want to permanently erase {count} deleted messages from this device?";
 "lng_settings_wiredgram_general" = "General";
 "lng_settings_wiredgram_local_premium" = "Local Premium";
 "lng_settings_wiredgram_local_premium_about" = "Client-side controls for hiding sponsored messages and relaxing local limits.";
@@ -9795,6 +9806,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_wiredgram_registration_date_about" = "Display account creation dates in profiles using server data and local User ID estimates.";
 "lng_settings_wiredgram_hidden_participants" = "Hidden Participants";
 "lng_settings_wiredgram_hidden_participants_about" = "Passively discover and list members of groups whose participant list is hidden by the server.";
+"lng_profile_hidden_participants_note#one" = "Member list is hidden. Showing admins and {count} discovered member.";
+"lng_profile_hidden_participants_note#other" = "Member list is hidden. Showing admins and {count} discovered members.";
+"lng_profile_hidden_participants_note_empty" = "Member list is hidden. Showing admins; active members will appear as they are seen.";
 "lng_settings_wiredgram_preferences" = "Preferences";
 "lng_settings_wiredgram_preferences_about" = "Additional client-side behavior toggles for WiredGram.";
 

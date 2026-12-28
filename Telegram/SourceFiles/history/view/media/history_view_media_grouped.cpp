@@ -17,11 +17,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "history/history_item_components.h"
 #include "layout/layout_selection.h"
+#include "main/main_session.h"
 #include "media/streaming/media_streaming_utility.h"
 #include "storage/storage_shared_media.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/message_bubble.h"
 #include "ui/grouped_layout.h"
+#include "wiredgram/wiredgram_deleted_archive.h"
 
 #include "styles/style_chat.h"
 
@@ -414,6 +416,10 @@ void GroupedMedia::draw(QPainter &p, const PaintContext &context) const {
 	const auto tagged = lookupSpoilerTagMedia();
 	auto fullRect = QRect();
 	const auto subpartHighlight = IsSubGroupSelection(highlight);
+	const auto &archive = history()->session().wiredgramDeletedArchive();
+	const auto fadeIndividualParts = (_parent->context() != Context::AdminLog)
+		&& archive.fadeDeletedMessages()
+		&& !_parent->data()->isWiredGramGroupAllDeleted();
 	for (auto i = 0, count = int(_parts.size()); i != count; ++i) {
 		const auto &part = _parts[i];
 		auto partContext = context.withSelection(fullSelection
@@ -440,6 +446,30 @@ void GroupedMedia::draw(QPainter &p, const PaintContext &context) const {
 		if (!part.cache.isNull()) {
 			wasCache = true;
 		}
+		auto partAlpha = 1.;
+		if (fadeIndividualParts && part.item->isWiredGramDeleted()) {
+			constexpr auto kTarget
+				= WiredGram::DeletedMessageArchive::kDeletedBubbleOpacity;
+			if (!part.item->wasWiredGramDeletedAnimated()) {
+				part.item->setWiredGramDeletedAnimated();
+				if (!part.deletedFadeAnimation) {
+					part.deletedFadeAnimation
+						= std::make_unique<Ui::Animations::Simple>();
+				}
+				part.deletedFadeAnimation->start(
+					[parent = _parent] { parent->repaint(); },
+					1.,
+					kTarget,
+					WiredGram::DeletedMessageArchive::kFadeDurationMs);
+			}
+			partAlpha = part.deletedFadeAnimation
+				? part.deletedFadeAnimation->value(kTarget)
+				: kTarget;
+		}
+		const auto prevOpacity = p.opacity();
+		if (partAlpha < 1.) {
+			p.setOpacity(prevOpacity * partAlpha);
+		}
 		part.content->drawGrouped(
 			p,
 			partContext,
@@ -449,6 +479,9 @@ void GroupedMedia::draw(QPainter &p, const PaintContext &context) const {
 			highlightOpacity,
 			&part.cacheKey,
 			&part.cache);
+		if (partAlpha < 1.) {
+			p.setOpacity(prevOpacity);
+		}
 		if (!part.cache.isNull()) {
 			nowCache = true;
 		}

@@ -38,6 +38,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/chat/attach/attach_prepare.h"
 #include "ui/text/text_entity.h" // TextWithEntities.
 #include "ui/item_text_options.h" // Ui::ItemTextOptions.
+#include "wiredgram/wiredgram_deleted_archive_bridge.h"
 
 namespace Api {
 namespace {
@@ -126,16 +127,22 @@ void SendSimpleMedia(SendAction action, MTPInputMedia inputMedia) {
 		return;
 	}
 
-	if (action.replyTo.messageId
-		&& !IsServerMsgId(action.replyTo.messageId.msg)
-		&& !session->data().message(action.replyTo.messageId)) {
-		action.replyTo = {
-			.messageId = (action.replyTo.topicRootId
-				? FullMsgId(peer->id, action.replyTo.topicRootId)
-				: FullMsgId()),
-			.topicRootId = action.replyTo.topicRootId,
-			.monoforumPeerId = action.replyTo.monoforumPeerId,
-		};
+	if (action.replyTo.messageId) {
+		const auto replyItem = session->data().message(
+			action.replyTo.messageId);
+		if ((!IsServerMsgId(action.replyTo.messageId.msg) && !replyItem)
+			|| (replyItem && replyItem->isWiredGramDeleted())) {
+			const auto topicRootId = action.replyTo.topicRootId
+				? action.replyTo.topicRootId
+				: (replyItem ? replyItem->topicRootId() : MsgId(0));
+			action.replyTo = {
+				.messageId = topicRootId
+					? FullMsgId(peer->id, topicRootId)
+					: FullMsgId(),
+				.topicRootId = topicRootId,
+				.monoforumPeerId = action.replyTo.monoforumPeerId,
+			};
+		}
 	}
 
 	const auto randomId = base::RandomValue<uint64>();
@@ -235,7 +242,8 @@ void SendExistingMedia(
 		? uint64(0)
 		: base::RandomValue<uint64>();
 	auto &action = message.action;
-	const auto caption = PrepareExistingMediaCaption(message.textWithTags);
+	auto caption = PrepareExistingMediaCaption(message.textWithTags);
+	WiredGram::ApplyDeletedReplyPseudoQuote(session, action, caption);
 	const auto group = peer->isChat() || peer->isMegagroup();
 
 	auto flags = NewMessageFlags(peer);

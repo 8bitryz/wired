@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/buttons.h"
 #include "ui/wrap/vertical_layout.h"
 #include "wiredgram/wiredgram_local_premium.h"
+#include "wiredgram/wiredgram_hidden_participants.h"
 #include "wiredgram/wiredgram_registration_date.h"
 
 #include "styles/style_menu_icons.h"
@@ -116,6 +117,28 @@ void BuildHiddenParticipantsSection(SectionBuilder &builder) {
 			u"groups"_q,
 		},
 	});
+	const auto toggle = builder.addButton({
+		.id = u"wiredgram/general/hidden_participants/enabled"_q,
+		.title = tr::lng_settings_wiredgram_hidden_participants(),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = WiredGram::HiddenParticipantsEnabledValue(),
+		.keywords = {
+			u"wiredgram"_q,
+			u"hidden participant"_q,
+			u"hidden participants"_q,
+			u"discover"_q,
+			u"members"_q,
+			u"groups"_q,
+		},
+	});
+	if (toggle) {
+		toggle->toggledValue(
+		) | rpl::filter([](bool checked) {
+			return (checked != WiredGram::HiddenParticipantsEnabled());
+		}) | rpl::on_next([](bool checked) {
+			WiredGram::SetHiddenParticipantsEnabled(checked);
+		}, toggle->lifetime());
+	}
 	builder.addSkip();
 	builder.addDividerText(
 		tr::lng_settings_wiredgram_hidden_participants_about());

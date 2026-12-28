@@ -267,6 +267,7 @@ private:
 		bool groupByRole = false;
 		bool adminsPreloaded = false;
 		bool wasPreloadingAdmins = false;
+		base::flat_set<uint64> hiddenAdminUserIds;
 		ParticipantsAdditionalData additional;
 		rpl::lifetime lifetime;
 	};
@@ -328,6 +329,10 @@ private:
 	void sortByRoleAndName();
 	void applyRoleSectionHeaders();
 	[[nodiscard]] int memberRoleTier(not_null<PeerData*> peer) const;
+	[[nodiscard]] bool isHiddenParticipantsMode() const;
+	void setupHiddenParticipantsMode();
+	void mergeHiddenParticipants();
+	void refreshHiddenParticipantsNote();
 
 	// It may be nullptr in subclasses of this controller.
 	Window::SessionNavigation *_navigation = nullptr;
@@ -345,6 +350,9 @@ private:
 	rpl::variable<bool> _groupByRole = false;
 	rpl::variable<int> _onlineCountValue;
 	rpl::variable<int> _fullCountValue;
+	base::flat_set<uint64> _hiddenAdminUserIds;
+	rpl::variable<int> _hiddenDiscoveredCount = 0;
+	rpl::lifetime _hiddenParticipantsLifetime;
 	Ui::BoxPointer _editBox;
 	Ui::BoxPointer _addBox;
 	base::weak_qptr<Ui::BoxContent> _editParticipantBox;

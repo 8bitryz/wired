@@ -38,6 +38,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_forum_topic.h"
 #include "data/data_game.h"
 #include "data/data_group_call.h" // Data::GroupCall::id().
+#include "data/data_groups.h"
 #include "data/data_histories.h"
 #include "data/data_history_messages.h"
 #include "data/data_message_reactions.h"
@@ -3232,6 +3233,82 @@ void HistoryItem::addToUnreadThings(HistoryUnreadThings::AddType type) {
 			}
 		}
 	}
+}
+
+void HistoryItem::markWiredGramDeleted(bool animate) {
+	const auto wasDeleted = _isWiredGramDeleted;
+	_isWiredGramDeleted = true;
+	if (!animate) {
+		_wasWiredGramDeletedAnimated = true;
+	} else if (!wasDeleted) {
+		_wasWiredGramDeletedAnimated = false;
+	}
+
+	auto updateChatList = false;
+	if (mentionsMe()) {
+		_flags &= ~MessageFlag::MentionsMe;
+		_history->unreadMentions().erase(id);
+		if (const auto topic = this->topic()) {
+			topic->unreadMentions().erase(id);
+			topic->updateChatListEntry();
+		}
+		updateChatList = true;
+	}
+	if (hasUnreadReaction()) {
+		if (_reactions) {
+			_reactions->markRead();
+		}
+		_flags &= ~MessageFlag::HasUnreadReaction;
+		_history->unreadReactions().erase(id);
+		if (const auto topic = this->topic()) {
+			topic->unreadReactions().erase(id);
+			topic->updateChatListEntry();
+		} else if (const auto sublist = this->savedSublist()) {
+			sublist->unreadReactions().erase(id);
+			sublist->updateChatListEntry();
+		}
+		updateChatList = true;
+	}
+	if (hasUnreadPollVote()) {
+		_flags &= ~MessageFlag::HasUnreadPollVote;
+		_history->unreadPollVotes().erase(id);
+		if (const auto topic = this->topic()) {
+			topic->unreadPollVotes().erase(id);
+			topic->updateChatListEntry();
+		}
+		updateChatList = true;
+	}
+	if (updateChatList) {
+		_history->updateChatListEntry();
+	}
+
+	if (!wasDeleted) {
+		auto &owner = _history->owner();
+		if (isService()) {
+			owner.requestItemTextRefresh(this);
+		}
+		owner.requestItemViewRefresh(this);
+		if (_groupId) {
+			if (const auto group = owner.groups().find(this)) {
+				for (const auto &groupedItem : group->items) {
+					if (groupedItem != this) {
+						owner.requestItemViewRefresh(groupedItem);
+					}
+				}
+			}
+		}
+		invalidateChatListEntry();
+	}
+}
+
+bool HistoryItem::isWiredGramGroupAllDeleted() const {
+	if (!_groupId) {
+		return _isWiredGramDeleted;
+	}
+	if (const auto group = _history->owner().groups().find(this)) {
+		return ranges::all_of(group->items, &HistoryItem::isWiredGramDeleted);
+	}
+	return _isWiredGramDeleted;
 }
 
 void HistoryItem::destroyHistoryEntry() {

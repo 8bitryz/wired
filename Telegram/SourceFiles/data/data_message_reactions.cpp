@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/components/credits.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "data/data_changes.h"
+#include "data/data_channel.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
 #include "data/data_histories.h"
@@ -38,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/localimageloader.h"
 #include "ui/image/image_location_factory.h"
 #include "ui/animated_icon.h"
+#include "wiredgram/wiredgram_hidden_participants.h"
 
 #include "styles/style_chat.h"
 
@@ -2229,6 +2231,10 @@ bool MessageReactions::change(
 			}
 		}
 	}
+	const auto hiddenMegagroup = _item->history()->peer->asMegagroup();
+	const auto collectHiddenReactions = hiddenMegagroup
+		&& !hiddenMegagroup->canViewMembers()
+		&& hiddenMegagroup->session().wiredgramHiddenParticipants().enabled();
 	auto parsed = base::flat_map<ReactionId, std::vector<RecentReaction>>();
 	for (const auto &reaction : recent) {
 		reaction.match([&](const MTPDmessagePeerReaction &data) {
@@ -2249,6 +2255,37 @@ bool MessageReactions::change(
 				.big = data.is_big(),
 				.my = my,
 			});
+			if (collectHiddenReactions) {
+				if (const auto user = peer->asUser()) {
+					if (user->isMinimalLoaded()) {
+						const auto seenAt = std::max(
+							int64(_item->date()),
+							int64(data.vdate().v));
+						hiddenMegagroup->session()
+							.wiredgramHiddenParticipants()
+							.observe({
+								.scope = {
+									.channelId = peerToChannel(
+										hiddenMegagroup->id).bare,
+									.isMegagroup = true,
+									.canViewMembers = false,
+								},
+								.userId = peerToUser(user->id).bare,
+								.senderKind = WiredGram::
+									HiddenParticipantSenderKind::User,
+								.source = WiredGram::
+									HiddenParticipantSource::RecentReaction,
+								.seenAt = seenAt,
+								.profile = {
+									.accessHash = user->accessHash(),
+									.firstName = user->firstName,
+									.lastName = user->lastName,
+									.username = user->username(),
+								},
+							});
+					}
+				}
+			}
 		});
 	}
 	if (_recent != parsed) {

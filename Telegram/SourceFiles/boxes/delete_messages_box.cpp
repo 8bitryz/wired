@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/labels.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/rect.h"
+#include "wiredgram/wiredgram_deleted_archive.h"
 
 #include "styles/style_chat_helpers.h"
 #include "styles/style_layers.h"
@@ -174,6 +175,14 @@ void DeleteMessagesBox::prepare() {
 				tr::lng_delete_clear_for_me(tr::now)
 			});
 		}
+	} else if (allItemsAlreadyDeleted()) {
+		details.text = (_ids.size() == 1)
+			? tr::lng_wiredgram_delete_archived_sure_this(tr::now)
+			: tr::lng_wiredgram_delete_archived_sure(
+				tr::now,
+				lt_count,
+				_ids.size());
+		deleteStyle = &st::attentionBoxButton;
 	} else {
 		details.text = hasSavedMusicMessages()
 			? tr::lng_selected_remove_saved_music(tr::now)
@@ -182,9 +191,10 @@ void DeleteMessagesBox::prepare() {
 			: tr::lng_selected_delete_sure(tr::now, lt_count, _ids.size());
 		if (const auto peer = checkFromSinglePeer()) {
 			auto count = int(_ids.size());
-			if (hasScheduledMessages()
+			const auto specialItem = hasScheduledMessages()
 				|| hasWelcomeTemplateMessages()
-				|| hasSavedMusicMessages()) {
+				|| hasSavedMusicMessages();
+			if (specialItem) {
 			} else if (auto revoke = revokeText(peer)) {
 				const auto &settings = Core::App().settings();
 				const auto revokeByDefault
@@ -235,6 +245,16 @@ void DeleteMessagesBox::prepare() {
 					tr::lng_delete_for_me_hint(tr::now, lt_count, count)
 				});
 			}
+			if (!specialItem) {
+				const auto keepLocallyDefault = _session
+					->wiredgramDeletedArchive()
+					.keepDeletedLocally(peer->id.value);
+				_keepLocally.create(
+					this,
+					tr::lng_wiredgram_delete_keep_locally(tr::now),
+					keepLocallyDefault,
+					st::defaultBoxCheckbox);
+			}
 		}
 	}
 	_text.create(this, rpl::single(std::move(details)), st::boxLabel);
@@ -281,6 +301,10 @@ void DeleteMessagesBox::prepare() {
 		if (_revoke) {
 			fullHeight += st::boxMediumSkip + _revoke->heightNoMargins();
 		}
+		if (_keepLocally) {
+			fullHeight += (_revoke ? st::boxLittleSkip : st::boxMediumSkip)
+				+ _keepLocally->heightNoMargins();
+		}
 		if (_autoDeleteSettings) {
 			fullHeight += st::boxMediumSkip
 				+ _autoDeleteSettings->height()
@@ -324,6 +348,19 @@ bool DeleteMessagesBox::hasSavedMusicMessages() const {
 	return false;
 }
 
+bool DeleteMessagesBox::allItemsAlreadyDeleted() const {
+	if (_ids.empty()) {
+		return false;
+	}
+	for (const auto &fullId : _ids) {
+		const auto item = _session->data().message(fullId);
+		if (!item || !item->isWiredGramDeleted()) {
+			return false;
+		}
+	}
+	return true;
+}
+
 PeerData *DeleteMessagesBox::checkFromSinglePeer() const {
 	auto result = (PeerData*)nullptr;
 	for (const auto &fullId : _ids) {
@@ -365,7 +402,7 @@ auto DeleteMessagesBox::revokeText(not_null<PeerData*> peer) const
 	}
 	items.erase(
 		ranges::remove_if(items, [](not_null<HistoryItem*> item) {
-			return item->isEphemeral();
+			return item->isEphemeral() || item->isWiredGramDeleted();
 		}),
 		end(items));
 	if (items.empty()) {
@@ -436,8 +473,8 @@ void DeleteMessagesBox::resizeEvent(QResizeEvent *e) {
 	const auto &padding = st::boxPadding;
 	_text->moveToLeft(padding.left(), padding.top());
 	auto top = _text->bottomNoMargins() + st::boxMediumSkip;
+	const auto availableWidth = width() - 2 * padding.left();
 	if (_revoke) {
-		const auto availableWidth = width() - 2 * padding.left();
 		_revoke->resizeToNaturalWidth(availableWidth);
 		_revoke->moveToLeft(padding.left(), top);
 		top += _revoke->heightNoMargins() + st::boxLittleSkip;
@@ -446,6 +483,11 @@ void DeleteMessagesBox::resizeEvent(QResizeEvent *e) {
 			_revokeRemember->moveToLeft(padding.left(),top);
 			top += _revokeRemember->heightNoMargins();
 		}
+	}
+	if (_keepLocally) {
+		_keepLocally->resizeToNaturalWidth(availableWidth);
+		_keepLocally->moveToLeft(padding.left(), top);
+		top += _keepLocally->heightNoMargins() + st::boxLittleSkip;
 	}
 	if (_autoDeleteSettings) {
 		top += st::boxMediumSkip - st::boxLittleSkip;
@@ -578,7 +620,16 @@ void DeleteMessagesBox::deleteAndClear() {
 		return;
 	}
 	const auto ids = _ids;
+	const auto keepLocally = _keepLocally && _keepLocally->checked();
+	if (_keepLocally) {
+		if (const auto peer = checkFromSinglePeer()) {
+			session->wiredgramDeletedArchive().setKeepDeletedLocally(
+				peer->id.value,
+				keepLocally,
+				int64(base::unixtime::now()));
+		}
+	}
 	invokeCallbackAndClose();
-	session->data().histories().deleteMessages(ids, revoke);
+	session->data().histories().deleteMessages(ids, revoke, keepLocally);
 	session->data().sendHistoryChangeNotifications();
 }

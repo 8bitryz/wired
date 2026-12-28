@@ -402,6 +402,17 @@ public:
 	[[nodiscard]] bool needCheck() const;
 
 	[[nodiscard]] bool isService() const;
+	[[nodiscard]] bool isWiredGramDeleted() const {
+		return _isWiredGramDeleted;
+	}
+	void markWiredGramDeleted(bool animate = true);
+	[[nodiscard]] bool wasWiredGramDeletedAnimated() const {
+		return _wasWiredGramDeletedAnimated;
+	}
+	void setWiredGramDeletedAnimated() {
+		_wasWiredGramDeletedAnimated = true;
+	}
+	[[nodiscard]] bool isWiredGramGroupAllDeleted() const;
 	void applyEdition(HistoryMessageEdition &&edition);
 	void applyChanges(not_null<Data::Story*> story);
 
@@ -835,7 +846,9 @@ private:
 	int _starsPaid = 0;
 	BusinessShortcutId _shortcutId = 0;
 	// Service-styled regular messages still accept ordinary content updates.
-	bool _isServiceMessage = false;
+	bool _isServiceMessage : 1 = false;
+	bool _isWiredGramDeleted : 1 = false;
+	bool _wasWiredGramDeletedAnimated : 1 = false;
 
 	MessageGroupId _groupId = MessageGroupId();
 	EffectId _effectId = 0;

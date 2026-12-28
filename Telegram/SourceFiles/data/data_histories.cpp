@@ -36,6 +36,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/iv_rich_page.h"
 #include "main/main_session.h"
 #include "window/notifications_manager.h"
+#include "wiredgram/wiredgram_deleted_archive.h"
+#include "wiredgram/wiredgram_deleted_archive_bridge.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 
 namespace Data {
@@ -1008,7 +1010,10 @@ void Histories::deleteMessagesByDates(
 	history->destroyMessagesByDates(minDate, maxDate);
 }
 
-void Histories::deleteMessages(const MessageIdsList &ids, bool revoke) {
+void Histories::deleteMessages(
+		const MessageIdsList &ids,
+		bool revoke,
+		bool keepLocally) {
 	auto remove = std::vector<not_null<HistoryItem*>>();
 	remove.reserve(ids.size());
 	base::flat_map<not_null<History*>, QVector<MTPint>> idsByPeer;
@@ -1053,6 +1058,26 @@ void Histories::deleteMessages(const MessageIdsList &ids, bool revoke) {
 			} else if (item->isEphemeral()) {
 				_owner->session().ephemeralMessages().deleteMessage(item);
 				continue;
+			}
+			const auto action = WiredGram::DeletedMessageArchive
+				::EvaluateDeletionAction(
+					item->isWiredGramDeleted(),
+					keepLocally);
+			if (action == WiredGram::OwnDeletionAction::ErasePermanentlyLocally) {
+				_owner->session().wiredgramDeletedArchive()
+					.permanentlyEraseMessage(
+						history->peer->id.value,
+						item->id.bare);
+				remove.push_back(item);
+				continue;
+			}
+			if (action == WiredGram::OwnDeletionAction::RevokeAndKeepLocally
+				&& item->isRegular()) {
+				history->rememberDeletedMessage(itemId.msg);
+				idsByPeer[history].push_back(MTP_int(itemId.msg));
+				if (WiredGram::TryArchiveAndRetainDeletedItem(item, true)) {
+					continue;
+				}
 			}
 			remove.push_back(item);
 			if (item->isRegular()) {

@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "window/notifications_manager.h"
+#include "wiredgram/wiredgram_deleted_archive_bridge.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 
 namespace Data {
@@ -739,6 +740,21 @@ bool RepliesList::processMessagesIsEmpty(const MTPmessages_Messages &result) {
 	});
 
 	if (list.isEmpty()) {
+		if (_list.empty()) {
+			WiredGram::MergeDeletedIntoTopicList(
+				_history,
+				_rootId,
+				_list,
+				true,
+				true);
+			if (!_list.empty()) {
+				_skippedBefore = 0;
+				_skippedAfter = 0;
+				_fullCount = int(_list.size());
+				checkReadTillEnd();
+				return false;
+			}
+		}
 		return true;
 	}
 
@@ -771,6 +787,12 @@ bool RepliesList::processMessagesIsEmpty(const MTPmessages_Messages &result) {
 		refreshed.insert(refreshed.end(), _list.begin(), _list.end());
 		_list = std::move(refreshed);
 	}
+	WiredGram::MergeDeletedIntoTopicList(
+		_history,
+		_rootId,
+		_list,
+		(_skippedBefore == 0),
+		(_skippedAfter == 0));
 
 	_fullCount = ReconcileSkippedCounts(
 		_skippedBefore,

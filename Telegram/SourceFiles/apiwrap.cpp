@@ -119,6 +119,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_lock_widgets.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_deleted_archive_bridge.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 
 namespace {
@@ -3971,6 +3972,10 @@ void ApiWrap::requestHistory(
 					callback(result);
 				}
 			}
+			WiredGram::MergeDeletedIntoHistoryIds(
+				history,
+				parsed.messageIds,
+				parsed.noSkipRange);
 			history->messages().addReceivedSlice(
 				std::move(parsed.messageIds),
 				parsed.noSkipRange,
@@ -4622,8 +4627,10 @@ void ApiWrap::sendVoiceMessage(
 		bool video,
 		std::shared_ptr<Media::Encode::VideoSource> videoSource,
 		const SendAction &action) {
-	const auto caption = TextWithTags();
-	const auto to = FileLoadTaskOptions(action);
+	auto sendAction = action;
+	auto caption = TextWithTags();
+	WiredGram::ApplyDeletedReplyPseudoQuote(_session, sendAction, caption);
+	const auto to = FileLoadTaskOptions(sendAction);
 	_fileLoader->addTask(
 		std::make_unique<FileLoadTask>(FileLoadTask::VoiceArgs{
 			.session = &session(),
@@ -4703,6 +4710,12 @@ void ApiWrap::sendFiles(
 				&Ui::PreparedFile::sendAsVoice))) {
 		album = nullptr;
 	}
+	if (!list.files.empty()) {
+		WiredGram::ApplyDeletedReplyPseudoQuote(
+			_session,
+			action,
+			list.files.front().caption);
+	}
 	const auto to = FileLoadTaskOptions(action);
 	const auto animationAsGif = !Data::RestrictionError(
 		action.history->peer,
@@ -4763,8 +4776,10 @@ void ApiWrap::sendFile(
 		const QByteArray &fileContent,
 		SendMediaType type,
 		const SendAction &action) {
-	const auto to = FileLoadTaskOptions(action);
+	auto sendAction = action;
 	auto caption = TextWithTags();
+	WiredGram::ApplyDeletedReplyPseudoQuote(_session, sendAction, caption);
+	const auto to = FileLoadTaskOptions(sendAction);
 	const auto spoiler = false;
 	_fileLoader->addTask(std::make_unique<FileLoadTask>(FileLoadTask::Args{
 		.session = &session(),
@@ -5181,6 +5196,7 @@ void ApiWrap::sendMessage(
 		history,
 		_session->user()).flags;
 	TextUtilities::PrepareForSending(left, prepareFlags);
+	WiredGram::ApplyDeletedReplyPseudoQuote(_session, action, left);
 
 	auto lastMessage = (HistoryItem*)nullptr;
 

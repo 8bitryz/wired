@@ -7,20 +7,28 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_wiredgram_privacy.h"
 
+#include "boxes/abstract_box.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "settings/sections/settings_wiredgram.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
 #include "ui/widgets/buttons.h"
+#include "ui/layers/generic_box.h"
 #include "ui/widgets/checkbox.h"
+#include "ui/widgets/fields/input_field.h"
 #include "ui/wrap/vertical_layout.h"
+#include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_deleted_archive.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 
+#include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
+#include "styles/style_widgets.h"
 
 #include <rpl/filter.h>
+#include <rpl/map.h>
 
 #include <array>
 
@@ -232,7 +240,64 @@ void BuildGhostModeSection(SectionBuilder &builder) {
 	builder.addDividerText(tr::lng_settings_wiredgram_ghost_locks_about());
 }
 
+void EditDeletedMark(
+		not_null<Main::Session*> session,
+		Window::SessionController *controller) {
+	auto box = Box([=](not_null<Ui::GenericBox*> box) {
+		const auto field = box->addRow(object_ptr<Ui::InputField>(
+			box,
+			st::defaultInputField,
+			tr::lng_settings_wiredgram_archive_mark_placeholder(),
+			session->wiredgramDeletedArchive().deletedMark()));
+		field->setMaxLength(32);
+		const auto save = [=] {
+			session->wiredgramDeletedArchive().setDeletedMark(
+				field->getLastText().trimmed());
+			box->closeBox();
+		};
+		field->submits() | rpl::on_next(save, field->lifetime());
+		box->setFocusCallback([=] {
+			field->setFocusFast();
+		});
+		box->setTitle(tr::lng_settings_wiredgram_archive_mark_title());
+		box->addButton(tr::lng_settings_save(), save);
+		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+	});
+	if (controller) {
+		controller->show(std::move(box));
+	} else {
+		Ui::show(std::move(box));
+	}
+}
+
+void AddArchiveToggle(
+		SectionBuilder &builder,
+		QString id,
+		rpl::producer<QString> title,
+		rpl::producer<bool> value,
+		Fn<bool()> current,
+		Fn<void(bool)> apply,
+		QStringList keywords) {
+	const auto button = builder.addButton({
+		.id = std::move(id),
+		.title = std::move(title),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = std::move(value),
+		.keywords = std::move(keywords),
+	});
+	if (button) {
+		button->toggledChanges(
+		) | rpl::filter([=](bool checked) {
+			return checked != current();
+		}) | rpl::on_next([=](bool checked) {
+			apply(checked);
+		}, button->lifetime());
+	}
+}
+
 void BuildMessageArchiveSection(SectionBuilder &builder) {
+	const auto session = builder.session();
+	const auto archive = &session->wiredgramDeletedArchive();
 	builder.addSkip();
 	builder.addSubsectionTitle({
 		.id = u"wiredgram/privacy/message_archive"_q,
@@ -245,6 +310,55 @@ void BuildMessageArchiveSection(SectionBuilder &builder) {
 			u"history"_q,
 		},
 	});
+
+	AddArchiveToggle(
+		builder,
+		u"wiredgram/privacy/message_archive/save_deleted"_q,
+		tr::lng_settings_wiredgram_archive_save_deleted(),
+		archive->saveDeletedMessagesValue(),
+		[=] { return archive->saveDeletedMessages(); },
+		[=](bool checked) {
+			archive->setSaveDeletedMessages(
+				checked);
+		},
+		{ u"deleted"_q, u"archive"_q, u"save"_q, u"messages"_q });
+	AddArchiveToggle(
+		builder,
+		u"wiredgram/privacy/message_archive/include_channels"_q,
+		tr::lng_settings_wiredgram_archive_include_channels(),
+		archive->includeChannelsValue(),
+		[=] { return archive->includeChannels(); },
+		[=](bool checked) {
+			archive->setIncludeChannels(checked);
+		},
+		{ u"deleted"_q, u"archive"_q, u"channels"_q });
+	AddArchiveToggle(
+		builder,
+		u"wiredgram/privacy/message_archive/fade"_q,
+		tr::lng_settings_wiredgram_archive_fade(),
+		archive->fadeDeletedMessagesValue(),
+		[=] { return archive->fadeDeletedMessages(); },
+		[=](bool checked) {
+			archive->setFadeDeletedMessages(
+				checked);
+		},
+		{ u"deleted"_q, u"fade"_q, u"opacity"_q });
+
+	const auto controller = builder.controller();
+	builder.addButton({
+		.id = u"wiredgram/privacy/message_archive/mark"_q,
+		.title = tr::lng_settings_wiredgram_archive_mark(),
+		.st = &st::settingsButtonNoIcon,
+		.label = archive->deletedMarkValue(
+		) | rpl::map([](const QString &mark) {
+			return mark.trimmed().isEmpty()
+				? tr::lng_settings_wiredgram_archive_mark_none(tr::now)
+				: mark;
+		}),
+		.onClick = [=] { EditDeletedMark(session, controller); },
+		.keywords = { u"deleted"_q, u"mark"_q, u"label"_q },
+	});
+
 	builder.addSkip();
 	builder.addDividerText(tr::lng_settings_wiredgram_message_archive_about());
 }

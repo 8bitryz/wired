@@ -5259,6 +5259,9 @@ void HistoryWidget::messagesReceived(
 }
 
 void HistoryWidget::historyLoaded() {
+	if (!_history || !_peer) {
+		return;
+	}
 	_historyInited = false;
 	doneShow();
 }

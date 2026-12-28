@@ -43,6 +43,9 @@ class SessionController;
 } // namespace Window
 
 namespace Ui {
+namespace Animations {
+class Simple;
+} // namespace Animations
 class PathShiftGradient;
 struct BubblePattern;
 struct ChatPaintContext;
@@ -700,6 +703,7 @@ public:
 		bool fromTouch) const;
 
 	[[nodiscard]] bool usesBubblePattern(const PaintContext &context) const;
+	[[nodiscard]] float64 deletedOpacity() const;
 
 	struct VerticalRepaintRange {
 		int top = 0;
@@ -903,6 +907,7 @@ private:
 
 	mutable Flags _flags = Flag(0);
 	Context _context = Context();
+	mutable std::unique_ptr<Ui::Animations::Simple> _deletedFadeAnimation;
 
 };
 

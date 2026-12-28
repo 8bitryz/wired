@@ -96,6 +96,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wallet/wallet_session.h"
 #include "wallet/wallet_transfer_messages.h"
 #include "window/notifications_manager.h"
+#include "wiredgram/wiredgram_deleted_archive.h"
+#include "wiredgram/wiredgram_deleted_archive_bridge.h"
 
 #include <QtCore/QMimeData>
 
@@ -697,6 +699,14 @@ UserData *Session::userLoaded(UserId id) const {
 		return peer->asUser();
 	}
 	return nullptr;
+}
+
+UserData *Session::userMinimalLoaded(UserId id) const {
+	const auto i = _peers.find(peerFromUser(id));
+	if (i == end(_peers) || !i->second->isMinimalLoaded()) {
+		return nullptr;
+	}
+	return i->second->asUser();
 }
 
 ChatData *Session::chatLoaded(ChatId id) const {
@@ -3472,9 +3482,18 @@ void Session::processMessagesDeleted(
 			toDestroy.push_back(i->second);
 			historiesToCheck.emplace(history);
 		} else if (affected) {
+			_session->wiredgramDeletedArchive().archiveOnDeletion(
+				peerId.value,
+				messageId.v,
+				int64(base::unixtime::now()),
+				std::nullopt,
+				affected->peer->isBroadcast());
 			affected->unknownMessageDeleted(messageId.v);
 		}
 	}
+	std::erase_if(toDestroy, [](not_null<HistoryItem*> item) {
+		return WiredGram::TryArchiveAndRetainDeletedItem(item);
+	});
 	if (!toDestroy.empty()) {
 		notifyItemsAboutToBeDestroyed(toDestroy);
 		for (const auto &item : toDestroy) {
@@ -3499,6 +3518,9 @@ void Session::processNonChannelMessagesDeleted(const QVector<MTPint> &data) {
 			historiesToCheck.emplace(history);
 		}
 	}
+	std::erase_if(toDestroy, [](not_null<HistoryItem*> item) {
+		return WiredGram::TryArchiveAndRetainDeletedItem(item);
+	});
 	if (!toDestroy.empty()) {
 		notifyItemsAboutToBeDestroyed(toDestroy);
 		for (const auto &item : toDestroy) {
@@ -5683,7 +5705,10 @@ void Session::registerItemView(not_null<ViewElement*> view) {
 }
 
 void Session::unregisterItemView(not_null<ViewElement*> view) {
-	Expects(!_heavyViewParts.contains(view));
+	if (_heavyViewParts.contains(view)) {
+		view->unloadHeavyPart();
+		_heavyViewParts.remove(view);
+	}
 
 	_shownSpoilers.remove(view);
 
