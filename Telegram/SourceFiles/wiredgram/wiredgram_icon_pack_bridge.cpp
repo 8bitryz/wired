@@ -1627,7 +1627,7 @@ QString NormalizeDesktopIconKey(QStringView key) {
 	} else if (normalized.startsWith(u"icons/"_q)) {
 		normalized = normalized.mid(6);
 	}
-	for (const auto ext : { u".svg"_q, u".png"_q, u".webp"_q }) {
+	for (const auto &ext : { u".svg"_q, u".png"_q, u".webp"_q }) {
 		if (normalized.endsWith(ext, Qt::CaseInsensitive)) {
 			normalized.chop(ext.size());
 			break;
@@ -1656,7 +1656,7 @@ QString NormalizeLottieKey(QStringView key) {
 			break;
 		}
 	}
-	for (const auto ext : { u".tgs"_q, u".json"_q }) {
+	for (const auto &ext : { u".tgs"_q, u".json"_q }) {
 		if (normalized.endsWith(ext, Qt::CaseInsensitive)) {
 			normalized.chop(ext.size());
 			break;

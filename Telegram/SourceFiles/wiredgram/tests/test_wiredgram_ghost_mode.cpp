@@ -791,7 +791,7 @@ using WiredGram::Settings;
 } // namespace
 
 int main() {
-	return Test::NamedChecks::Run("wiredgram_ghost_mode", {
+	return Test::NamedChecks::Run({
 		Check{ "fresh_install_defaults_all_off", CheckFreshInstallDefaultsAllOff },
 		Check{
 			"master_toggle_lock_preservation_and_reactivity",

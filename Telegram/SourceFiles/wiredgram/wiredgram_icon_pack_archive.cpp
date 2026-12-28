@@ -537,8 +537,8 @@ struct ZipEntryMeta {
 	return (index < limit) && (bytes[index] == '<');
 }
 
-[[nodiscard]] bool IsXmlName(QStringView value, QLatin1StringView expected) {
-	return value.compare(expected, Qt::CaseInsensitive) == 0;
+[[nodiscard]] bool IsXmlName(QStringView value, const char *expected) {
+	return value.compare(QLatin1StringView(expected), Qt::CaseInsensitive) == 0;
 }
 
 [[nodiscard]] bool IsDisallowedSvgElement(QStringView name) {
@@ -1096,7 +1096,7 @@ struct ZipEntryMeta {
 }
 
 [[nodiscard]] bool HasKnownAssetExtension(QStringView path) {
-	for (const auto ext : {
+	for (const auto &ext : {
 			u".svg"_q,
 			u".png"_q,
 			u".webp"_q,
@@ -1136,15 +1136,15 @@ struct ZipEntryMeta {
 	if (HasKnownAssetExtension(relPath)) {
 		return nullptr;
 	}
-	const auto staticExts = std::array<QLatin1StringView, 3>{
+	const auto staticExts = std::array<const char *, 3>{
 		".svg", ".png", ".webp",
 	};
-	const auto lottieExts = std::array<QLatin1StringView, 5>{
+	const auto lottieExts = std::array<const char *, 5>{
 		".json", ".tgs", ".svg", ".png", ".webp",
 	};
 	const auto tryList = [&](const auto &exts) -> const ZipEntryMeta* {
 		for (const auto ext : exts) {
-			const auto suffix = QString::fromLatin1(ext.data(), int(ext.size()));
+			const auto suffix = QString::fromLatin1(ext);
 			if (const auto *found = findExact(prefix + relPath + suffix)) {
 				return found;
 			}
