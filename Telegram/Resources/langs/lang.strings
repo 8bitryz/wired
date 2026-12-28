@@ -9781,6 +9781,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_wiredgram_general" = "General";
 "lng_settings_wiredgram_local_premium" = "Local Premium";
 "lng_settings_wiredgram_local_premium_about" = "Client-side controls for hiding sponsored messages and relaxing local limits.";
+"lng_settings_wiredgram_local_premium_hide_ads" = "Hide Ads & Promos";
 "lng_settings_wiredgram_registration_date" = "Registration Date Estimate";
 "lng_settings_wiredgram_registration_date_about" = "Display account creation dates in profiles using server data and local User ID estimates.";
 "lng_settings_wiredgram_hidden_participants" = "Hidden Participants";

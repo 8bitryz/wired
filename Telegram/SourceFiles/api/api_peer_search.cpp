@@ -9,9 +9,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_single_message_search.h"
 #include "apiwrap.h"
+#include "data/data_peer_values.h"
 #include "data/data_session.h"
 #include "dialogs/ui/chat_search_in.h" // IsHashOrCashtagSearchQuery
 #include "main/main_session.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 namespace Api {
 namespace {
@@ -24,6 +26,12 @@ constexpr auto kTypedLimit = 50;
 PeerSearch::PeerSearch(not_null<Main::Session*> session, Type type)
 : _session(session)
 , _type(type) {
+	rpl::combine(
+		Data::AmPremiumValue(_session),
+		WiredGram::HideAdsAndPromosEnabledValue()
+	) | rpl::skip(1) | rpl::on_next([=] {
+		clear();
+	}, _lifetime);
 }
 
 PeerSearch::~PeerSearch() {
@@ -42,9 +50,23 @@ void PeerSearch::request(
 		finish(PeerSearchResult{});
 		return;
 	}
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
+	const auto suppressSponsored
+		= WiredGram::ShouldSuppressGlobalSearchSponsoredPeers(status)
+		|| WiredGram::ShouldShortCircuitAdFetchRpc(
+			WiredGram::AdFetchRpc::GlobalSearchSponsoredPeers,
+			status);
 	auto &cache = _cache[_query];
 	if (cache.peersReady && cache.sponsoredReady) {
-		finish(cache.result);
+		if (suppressSponsored && !cache.result.sponsored.empty()) {
+			auto filtered = cache.result;
+			filtered.sponsored.clear();
+			finish(std::move(filtered));
+		} else {
+			finish(cache.result);
+		}
 		return;
 	} else if (type == RequestType::CacheOnly) {
 		_callback = nullptr;
@@ -55,7 +77,8 @@ void PeerSearch::request(
 	cache.requested = true;
 	cache.result.query = _query;
 	if (_type != Type::WithSponsored
-		|| _query.size() < kMinSponsoredQueryLength) {
+		|| _query.size() < kMinSponsoredQueryLength
+		|| suppressSponsored) {
 		cache.sponsoredReady = true;
 	} else {
 		requestSponsored();
@@ -98,6 +121,16 @@ void PeerSearch::requestPeers() {
 }
 
 void PeerSearch::requestSponsored() {
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
+	if (WiredGram::ShouldSuppressGlobalSearchSponsoredPeers(status)
+		|| WiredGram::ShouldShortCircuitAdFetchRpc(
+			WiredGram::AdFetchRpc::GlobalSearchSponsoredPeers,
+			status)) {
+		_cache[_query].sponsoredReady = true;
+		return;
+	}
 	const auto requestId = _session->api().request(
 		MTPcontacts_GetSponsoredPeers(MTP_string(_query))
 	).done([=](
@@ -150,6 +183,13 @@ void PeerSearch::finishSponsored(
 		PeerSearchResult result) {
 	const auto query = _sponsoredRequests.take(requestId);
 	Assert(query.has_value());
+
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
+	if (WiredGram::ShouldSuppressGlobalSearchSponsoredPeers(status)) {
+		result.sponsored.clear();
+	}
 
 	auto &cache = _cache[*query];
 	cache.sponsoredReady = true;

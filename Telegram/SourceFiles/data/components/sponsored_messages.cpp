@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "ui/chat/sponsored_message_bar.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 namespace Data {
 namespace {
@@ -61,6 +62,12 @@ SponsoredMessages::SponsoredMessages(not_null<Main::Session*> session)
 			clear();
 		}
 	}, _lifetime);
+	WiredGram::HideAdsAndPromosEnabledValue(
+	) | rpl::skip(1) | rpl::on_next([=](bool enabled) {
+		if (enabled && !_session->isPremiumReal()) {
+			clearCached();
+		}
+	}, _lifetime);
 }
 
 SponsoredMessages::~SponsoredMessages() {
@@ -71,13 +78,21 @@ SponsoredMessages::~SponsoredMessages() {
 
 void SponsoredMessages::clear() {
 	_lifetime.destroy();
+	clearCached();
+}
+
+void SponsoredMessages::clearCached() {
 	for (const auto &request : base::take(_requests)) {
 		_session->api().request(request.second.requestId).cancel();
 	}
 	for (const auto &request : base::take(_viewRequests)) {
 		_session->api().request(request.second.requestId).cancel();
 	}
+	for (const auto &request : base::take(_requestsForVideo)) {
+		_session->api().request(request.second.requestId).cancel();
+	}
 	base::take(_data);
+	base::take(_dataForVideo);
 }
 
 void SponsoredMessages::clearOldRequests() {
@@ -112,7 +127,7 @@ void SponsoredMessages::clearOldRequests() {
 
 SponsoredMessages::AppendResult SponsoredMessages::append(
 		not_null<History*> history) {
-	if (isTopBarFor(history)) {
+	if (!canHaveFor(history) || isTopBarFor(history)) {
 		return SponsoredMessages::AppendResult::None;
 	}
 	const auto it = _data.find(history);
@@ -283,6 +298,9 @@ auto SponsoredMessages::injectState(not_null<History*> history)
 HistoryItem *SponsoredMessages::injectItem(
 		not_null<History*> history,
 		not_null<HistoryItem*> after) {
+	if (!canHaveFor(history)) {
+		return nullptr;
+	}
 	const auto it = _data.find(history);
 	if (it == end(_data)) {
 		return nullptr;
@@ -313,20 +331,37 @@ HistoryItem *SponsoredMessages::injectItem(
 }
 
 bool SponsoredMessages::canHaveFor(not_null<History*> history) const {
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
 	if (history->peer->isChannel()) {
-		return true;
+		return !WiredGram::ShouldSuppressChannelAndBotInlineSponsored(status);
 	} else if (const auto user = history->peer->asUser()) {
-		return user->isBot();
+		return user->isBot()
+			&& !WiredGram::ShouldSuppressBotTopBarBanner(status)
+			&& !WiredGram::ShouldSuppressChannelAndBotInlineSponsored(status);
 	}
 	return false;
 }
 
 bool SponsoredMessages::canHaveFor(not_null<HistoryItem*> item) const {
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
+	if (WiredGram::ShouldSuppressVideoPlayerSponsoredOverlay(status)) {
+		return false;
+	}
 	return item->history()->peer->isBroadcast()
 		&& item->isRegular();
 }
 
 bool SponsoredMessages::isTopBarFor(not_null<History*> history) const {
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
+	if (WiredGram::ShouldSuppressBotTopBarBanner(status)) {
+		return false;
+	}
 	if (peerIsUser(history->peer->id)) {
 		if (const auto user = history->peer->asUser()) {
 			return user->isBot();
@@ -336,7 +371,13 @@ bool SponsoredMessages::isTopBarFor(not_null<History*> history) const {
 }
 
 void SponsoredMessages::request(not_null<History*> history, Fn<void()> done) {
-	if (!canHaveFor(history)) {
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
+	if (!canHaveFor(history)
+		|| WiredGram::ShouldShortCircuitAdFetchRpc(
+			WiredGram::AdFetchRpc::ChannelOrBotSponsoredMessages,
+			status)) {
 		return;
 	}
 	auto &request = _requests[history];
@@ -364,7 +405,13 @@ void SponsoredMessages::requestForVideo(
 		Fn<void(SponsoredForVideo)> done) {
 	Expects(done != nullptr);
 
-	if (!canHaveFor(item)) {
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
+	if (!canHaveFor(item)
+		|| WiredGram::ShouldShortCircuitAdFetchRpc(
+			WiredGram::AdFetchRpc::VideoSponsoredMessages,
+			status)) {
 		done({});
 		return;
 	}
@@ -497,6 +544,12 @@ void SponsoredMessages::parseForVideo(
 
 SponsoredForNews SponsoredMessages::parseForNews(
 		const MTPmessages_sponsoredMessages &list) const {
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
+	if (WiredGram::ShouldSuppressNewsFeedSponsoredPosts(status)) {
+		return SponsoredForNews();
+	}
 	return list.match([&](const MTPDmessages_sponsoredMessages &data) {
 		_session->data().processUsers(data.vusers());
 		_session->data().processChats(data.vchats());
@@ -519,6 +572,12 @@ SponsoredForNews SponsoredMessages::parseForNews(
 
 SponsoredForVideo SponsoredMessages::prepareForVideo(
 		not_null<PeerData*> peer) {
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
+	if (WiredGram::ShouldSuppressVideoPlayerSponsoredOverlay(status)) {
+		return {};
+	}
 	const auto i = _dataForVideo.find(peer);
 	if (i == end(_dataForVideo) || i->second.entries.empty()) {
 		return {};
@@ -536,6 +595,12 @@ SponsoredForVideo SponsoredMessages::prepareForVideo(
 FullMsgId SponsoredMessages::fillTopBar(
 		not_null<History*> history,
 		not_null<Ui::RpWidget*> widget) {
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
+	if (WiredGram::ShouldSuppressBotTopBarBanner(status)) {
+		return {};
+	}
 	const auto it = _data.find(history);
 	if (it != end(_data)) {
 		const auto &list = it->second;
@@ -758,6 +823,14 @@ void SponsoredMessages::view(const FullMsgId &fullId) {
 }
 
 void SponsoredMessages::view(const QByteArray &randomId) {
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
+	if (WiredGram::ShouldShortCircuitAdFetchRpc(
+			WiredGram::AdFetchRpc::ChannelOrBotSponsoredMessages,
+			status)) {
+		return;
+	}
 	auto &request = _viewRequests[randomId];
 	if (request.requestId || TooEarlyForRequest(request.lastReceived)) {
 		return;
@@ -923,6 +996,9 @@ SponsoredReportAction SponsoredMessages::createReportCallback(
 
 SponsoredMessages::State SponsoredMessages::state(
 		not_null<History*> history) const {
+	if (!canHaveFor(history)) {
+		return State::None;
+	}
 	const auto it = _data.find(history);
 	return (it != end(_data) && TooEarlyForRequest(it->second.received))
 		? it->second.state
@@ -930,7 +1006,7 @@ SponsoredMessages::State SponsoredMessages::state(
 }
 
 bool SponsoredMessages::hasUnshownFor(not_null<History*> history) const {
-	if (isTopBarFor(history)) {
+	if (!canHaveFor(history) || isTopBarFor(history)) {
 		return false;
 	}
 	const auto it = _data.find(history);

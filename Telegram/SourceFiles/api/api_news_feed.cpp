@@ -22,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "window/window_separate_id.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 namespace Api {
 namespace {
@@ -353,6 +354,19 @@ void NewsFeed::requestForYou(int limit) {
 
 void NewsFeed::requestAds(Fn<void(Data::SponsoredForNews&&)> done) {
 	if (_adsRequestId || _adsFinished || !_query.isEmpty()) {
+		return;
+	}
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
+	if (WiredGram::ShouldSuppressNewsFeedSponsoredPosts(status)
+		|| WiredGram::ShouldShortCircuitAdFetchRpc(
+			WiredGram::AdFetchRpc::NewsFeedSponsoredMessages,
+			status)) {
+		_adsFinished = true;
+		if (done) {
+			done(Data::SponsoredForNews());
+		}
 		return;
 	}
 	using Flag = MTPfeed_getSponsoredMessages::Flag;

@@ -2650,7 +2650,7 @@ void Message::paintFromName(
 				p,
 				statusContext,
 				delegate()->elementEmojiRepaint(this, p));
-		} else if (from && from->isPremium()) {
+		} else if (from && from->isPremiumReal()) {
 			st::dialogsPremiumIcon.icon.paint(p, x, y, width(), color);
 		}
 	}
@@ -4422,7 +4422,7 @@ bool Message::getStateFromName(
 			nameAvailableWidth);
 		if (statusWidth
 			&& availableWidth > statusWidth
-			&& (from->isPremium() || fromNameStatusId(from))) {
+			&& (from->isPremiumReal() || fromNameStatusId(from))) {
 			const auto x = availableLeft
 				+ nameWidth
 				- (_fromNameStatus->custom ? (2 * _fromNameStatus->skip) : 0);
@@ -5638,7 +5638,7 @@ void Message::validateFromNameText(PeerData *from) const {
 			from->name(),
 			Ui::NameTextOptions());
 	}
-	if (from->isPremium()
+	if (from->isPremiumReal()
 		|| (from->isChannel()
 			&& from->emojiStatusId()
 			&& from != history()->peer)) {

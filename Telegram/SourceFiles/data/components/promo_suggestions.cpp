@@ -14,11 +14,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/core_settings.h"
 #include "data/data_changes.h"
 #include "data/data_histories.h"
+#include "data/data_peer_values.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "history/history.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 namespace Data {
 namespace {
@@ -52,6 +54,12 @@ PromoSuggestions::PromoSuggestions(
 	Core::App().settings().proxy().connectionTypeValue(
 	) | rpl::on_next([=] {
 		refreshTopPromotion();
+	}, _lifetime);
+	rpl::combine(
+		Data::AmPremiumValue(_session),
+		WiredGram::HideAdsAndPromosEnabledValue()
+	) | rpl::skip(1) | rpl::on_next([=] {
+		reapplyTopPromotion();
 	}, _lifetime);
 }
 
@@ -99,6 +107,9 @@ void PromoSuggestions::refreshTopPromotion() {
 			_topPromotionNextRequestTime);
 
 		result.match([&](const MTPDhelp_promoDataEmpty &data) {
+			_serverTopPromotedPeerId = PeerId();
+			_serverTopPromotedType = QString();
+			_serverTopPromotedMessage = QString();
 			setTopPromoted(nullptr, QString(), QString());
 			if (!_pendingSuggestions.empty() || _custom) {
 				_pendingSuggestions.clear();
@@ -137,15 +148,17 @@ void PromoSuggestions::refreshTopPromotion() {
 			}
 
 			if (const auto peer = data.vpeer()) {
-				const auto peerId = peerFromMTP(*peer);
-				const auto history = _session->data().history(peerId);
-				setTopPromoted(
-					history,
-					data.vpsa_type().value_or_empty(),
+				_serverTopPromotedPeerId = peerFromMTP(*peer);
+				_serverTopPromotedType = qs(
+					data.vpsa_type().value_or_empty());
+				_serverTopPromotedMessage = qs(
 					data.vpsa_message().value_or_empty());
 			} else {
-				setTopPromoted(nullptr, QString(), QString());
+				_serverTopPromotedPeerId = PeerId();
+				_serverTopPromotedType = QString();
+				_serverTopPromotedMessage = QString();
 			}
+			reapplyTopPromotion();
 
 			auto changedCustom = false;
 			auto custom = data.vcustom_pending_suggestion()
@@ -193,6 +206,25 @@ void PromoSuggestions::topPromotionDelayed(TimeId now, TimeId next) {
 
 rpl::producer<> PromoSuggestions::value() const {
 	return _refreshed.events_starting_with({});
+}
+
+void PromoSuggestions::reapplyTopPromotion() {
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		.isPremiumReal = _session->isPremiumReal(),
+	};
+	if (!_serverTopPromotedPeerId
+		|| WiredGram::ShouldSuppressProxyAndPsaPromotedChats(status)
+		|| WiredGram::ShouldShortCircuitAdFetchRpc(
+			WiredGram::AdFetchRpc::PromotedChatDialogEntry,
+			status)) {
+		setTopPromoted(nullptr, QString(), QString());
+		return;
+	}
+	const auto history = _session->data().history(_serverTopPromotedPeerId);
+	setTopPromoted(
+		history,
+		_serverTopPromotedType,
+		_serverTopPromotedMessage);
 }
 
 void PromoSuggestions::setTopPromoted(

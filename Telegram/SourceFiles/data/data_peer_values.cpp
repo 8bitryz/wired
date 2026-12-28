@@ -417,7 +417,7 @@ rpl::producer<bool> PeerPremiumValue(not_null<PeerData*> peer) {
 	) | rpl::filter([=](UserData::Flags::Change change) {
 		return (change.diff & UserDataFlag::Premium);
 	}) | rpl::map([=] {
-		return user->isPremium();
+		return user->isPremiumReal();
 	});
 }
 

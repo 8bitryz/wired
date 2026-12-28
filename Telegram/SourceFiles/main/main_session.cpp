@@ -379,6 +379,10 @@ bool Session::premium() const {
 	return _user->isPremium();
 }
 
+bool Session::isPremiumReal() const {
+	return _user->isPremiumReal();
+}
+
 bool Session::premiumPossible() const {
 	return premium() || premiumCanBuy();
 }

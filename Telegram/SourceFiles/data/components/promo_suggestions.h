@@ -70,6 +70,7 @@ public:
 	[[nodiscard]] rpl::producer<SetupEmailState> setupEmailStateValue() const;
 
 private:
+	void reapplyTopPromotion();
 	void setTopPromoted(
 		History *promoted,
 		const QString &type,
@@ -83,6 +84,9 @@ private:
 	std::optional<CustomSuggestion> _custom;
 
 	History *_topPromoted = nullptr;
+	PeerId _serverTopPromotedPeerId;
+	QString _serverTopPromotedType;
+	QString _serverTopPromotedMessage;
 
 	mtpRequestId _contactBirthdaysRequestId = 0;
 	int _contactBirthdaysLastDayRequest = -1;

@@ -689,6 +689,10 @@ bool UserData::isFake() const {
 }
 
 bool UserData::isPremium() const {
+	return isPremiumReal();
+}
+
+bool UserData::isPremiumReal() const {
 	return flags() & UserDataFlag::Premium;
 }
 

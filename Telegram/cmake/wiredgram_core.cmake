@@ -24,6 +24,8 @@ set(wiredgram_core_sources
     wiredgram/wiredgram_icon_pack_manager.h
     wiredgram/wiredgram_local_database.cpp
     wiredgram/wiredgram_local_database.h
+    wiredgram/wiredgram_local_premium.cpp
+    wiredgram/wiredgram_local_premium.h
     wiredgram/wiredgram_material_you_palette.cpp
     wiredgram/wiredgram_material_you_palette.h
     wiredgram/wiredgram_material_you_settings.cpp

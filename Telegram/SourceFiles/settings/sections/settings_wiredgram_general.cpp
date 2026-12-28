@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/settings_common_session.h"
 #include "ui/widgets/buttons.h"
 #include "ui/wrap/vertical_layout.h"
+#include "wiredgram/wiredgram_local_premium.h"
 #include "wiredgram/wiredgram_registration_date.h"
 
 #include "styles/style_menu_icons.h"
@@ -32,9 +33,33 @@ void BuildLocalPremiumSection(SectionBuilder &builder) {
 			u"wiredgram"_q,
 			u"local premium"_q,
 			u"sponsored"_q,
+			u"ads"_q,
+			u"promos"_q,
 			u"limits"_q,
 		},
 	});
+	const auto hideAds = builder.addButton({
+		.id = u"wiredgram/general/local_premium/hide_ads"_q,
+		.title = tr::lng_settings_wiredgram_local_premium_hide_ads(),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = WiredGram::HideAdsAndPromosEnabledValue(),
+		.keywords = {
+			u"wiredgram"_q,
+			u"local premium"_q,
+			u"hide ads"_q,
+			u"ads"_q,
+			u"promos"_q,
+			u"sponsored"_q,
+		},
+	});
+	if (hideAds) {
+		hideAds->toggledValue(
+		) | rpl::filter([](bool checked) {
+			return (checked != WiredGram::HideAdsAndPromosEnabled());
+		}) | rpl::on_next([](bool checked) {
+			WiredGram::SetHideAdsAndPromosEnabled(checked);
+		}, hideAds->lifetime());
+	}
 	builder.addSkip();
 	builder.addDividerText(tr::lng_settings_wiredgram_local_premium_about());
 }

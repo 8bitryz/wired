@@ -72,6 +72,7 @@ private:
 	base::flat_map<QString, CacheEntry> _cache;
 	base::flat_map<mtpRequestId, QString> _peerRequests;
 	base::flat_map<mtpRequestId, QString> _sponsoredRequests;
+	rpl::lifetime _lifetime;
 
 };
 

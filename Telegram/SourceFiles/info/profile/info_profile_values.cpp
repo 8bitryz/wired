@@ -251,7 +251,7 @@ TextWithEntities AboutWithEntities(
 	auto flags = TextParseLinks | TextParseMentions;
 	const auto user = peer->asUser();
 	const auto isBot = user && user->isBot();
-	const auto isPremium = user && user->isPremium();
+	const auto isPremium = user && user->isPremiumReal();
 	if (!user) {
 		flags |= TextParseHashtags;
 	} else if (isBot) {

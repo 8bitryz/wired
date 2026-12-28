@@ -1639,8 +1639,12 @@ bool PeerData::isVerified() const {
 }
 
 bool PeerData::isPremium() const {
+	return isPremiumReal();
+}
+
+bool PeerData::isPremiumReal() const {
 	if (const auto user = asUser()) {
-		return user->isPremium();
+		return user->isPremiumReal();
 	}
 	return false;
 }

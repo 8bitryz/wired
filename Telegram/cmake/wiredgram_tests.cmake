@@ -150,6 +150,11 @@ wiredgram_add_unit_test(test_wiredgram_local_db
         tdesktop::wiredgram_sqlite
 )
 
+wiredgram_add_unit_test(test_wiredgram_local_premium
+    SOURCES
+        wiredgram/tests/test_wiredgram_local_premium.cpp
+)
+
 wiredgram_add_unit_test(test_wiredgram_material_you_palette
     SOURCES
         wiredgram/tests/test_wiredgram_material_you_palette.cpp

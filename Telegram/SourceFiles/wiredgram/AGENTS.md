@@ -18,6 +18,10 @@ UI-free core logic for **WiredGram** lives under `Telegram/SourceFiles/wiredgram
 
 `wiredgram/wiredgram_local_database.{h,cpp}` provides `WiredGram::LocalDatabase` and the injectable `WiredGram::PayloadCipher` (`WiredGram::BlockPayloadCipher`) over vendored SQLite in WAL mode with transactional `PRAGMA user_version` migrations and no FTS5 over sensitive payloads. Production binds it inside `Storage::Account` (`wiredgramDatabase()` / `closeWiredGramDatabase()` / `reset()`) and wipes all domain account databases on `Storage::Domain::startFromScratch()`.
 
+## Local Premium
+
+`wiredgram/wiredgram_local_premium.{h,cpp}` implements the UI-free **Local Premium** policy engine per ADR-0006, backed by `WiredGram::Settings::Section::LocalPremium` (`hideAdsAndPromos`, default `false`) with reactive `rpl::producer` streams (`LocalPremiumConfigValue`, `HideAdsAndPromosEnabledValue`). Authentic server Premium status (`UserData::isPremiumReal()`, `PeerData::isPremiumReal()`, `Main::Session::isPremiumReal()`) is never spoofed so profile/message star badges (`data/data_peer_values.cpp`, `history/view/history_view_message.cpp`, `info/profile/info_profile_values.cpp`) and server-enforced limits (`data/data_premium_limits.cpp`) always reflect real server status, and real Premium accounts retain authentic native server behavior regardless of Local Premium toggles (`RetainNativeServerPremiumBehavior`, `ShouldApplyLocalPremiumGate`). Production wires all six ad/promo suppression surfaces and ad-fetch RPC short-circuits through `Data::SponsoredMessages` (channel/bot inline sponsored messages, bot top-bar banners, video-player overlays), `Api::NewsFeed` (News Feed sponsored posts), `Api::PeerSearch` (global search sponsored peers), `Data::PromoSuggestions` (proxy/PSA promoted chats), and `Settings -> WiredGram -> General` (`settings/sections/settings_wiredgram_general.cpp`).
+
 ## Material You Core & OS Appearance
 
 - `wiredgram/wiredgram_material_you_palette.{h,cpp}` provides the UI-free Material 3 `SchemeTonalSpot` palette generator, protected semantic key list, WCAG contrast ratio helper, and wallpaper pixel quantizer (`QuantizeCelebi` + `RankedSuggestions`).

@@ -248,7 +248,7 @@ int PremiumLimits::appConfigLimit(
 }
 
 bool PremiumLimits::isPremium() const {
-	return _session->premium();
+	return _session->isPremiumReal();
 }
 
 LevelLimits::LevelLimits(not_null<Main::Session*> session)
