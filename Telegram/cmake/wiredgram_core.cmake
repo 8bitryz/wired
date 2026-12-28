@@ -1,0 +1,41 @@
+# This file is part of Telegram Desktop,
+# the official desktop application for the Telegram messaging service.
+#
+# For license and copyright information please follow this link:
+# https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+
+add_library(wiredgram_core STATIC)
+add_library(tdesktop::wiredgram_core ALIAS wiredgram_core)
+
+set(wiredgram_core_sources
+    wiredgram/wiredgram_files.cpp
+    wiredgram/wiredgram_files.h
+)
+
+if (WIREDGRAM_STANDALONE_TESTS)
+    foreach (src IN LISTS wiredgram_core_sources)
+        target_sources(wiredgram_core PRIVATE "${src_loc}/${src}")
+    endforeach()
+    target_include_directories(wiredgram_core
+    PUBLIC
+        ${src_loc}
+    )
+    target_link_libraries(wiredgram_core
+    PUBLIC
+        wiredgram_standalone_base
+    )
+else()
+    init_non_host_target(wiredgram_core)
+    nice_target_sources(wiredgram_core ${src_loc}
+    PRIVATE
+        ${wiredgram_core_sources}
+    )
+    target_include_directories(wiredgram_core
+    PUBLIC
+        ${src_loc}
+    )
+    target_link_libraries(wiredgram_core
+    PUBLIC
+        desktop-app::lib_base
+    )
+endif()

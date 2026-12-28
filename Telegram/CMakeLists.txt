@@ -48,6 +48,7 @@ include(cmake/td_tde2e.cmake)
 include(cmake/td_ui.cmake)
 nice_include(cmake/td_mac_touchbar.cmake)
 include(cmake/td_webauthn.cmake)
+include(cmake/wiredgram_core.cmake)
 include(cmake/telegram_apple_swift_runtime.cmake)
 include(cmake/generate_appstream_changelog.cmake)
 
@@ -85,6 +86,7 @@ include(cmake/test_speech_model_rules.cmake)
 include(cmake/test_text_contracts.cmake)
 include(cmake/test_wallet_card_tint.cmake)
 include(cmake/test_wallet_phrase_shares.cmake)
+include(cmake/wiredgram_tests.cmake)
 
 set_target_properties(Telegram PROPERTIES AUTOMOC ON)
 
@@ -103,6 +105,7 @@ PRIVATE
     tdesktop::td_tde2e
     tdesktop::td_ui
     tdesktop::td_webauthn
+    tdesktop::wiredgram_core
     desktop-app::lib_webrtc
     desktop-app::lib_base
     desktop-app::lib_crl
