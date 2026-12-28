@@ -3041,6 +3041,7 @@ PRIVATE
     qrc/telegram/export_rich.qrc
     qrc/telegram/picker.qrc
     qrc/telegram/telegram.qrc
+    qrc/telegram/wiredgram_icon_packs.qrc
     qrc/telegram/sounds.qrc
     qrc/telegram/tgw.qrc
     winrc/Telegram.rc

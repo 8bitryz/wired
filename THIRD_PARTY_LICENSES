@@ -1,0 +1,32 @@
+Third-Party Notices and Licenses for WiredGram
+==============================================
+
+WiredGram is distributed under the GNU General Public License v3.0 (GPL-3.0)
+with the OpenSSL linking exception (see LICENSE and LEGAL). The bundled assets
+below retain their respective third-party licenses and attribution notices.
+
+-------------------------------------------------------------------------------
+Solar Icon Set (Bundled Solar Icon Pack)
+-------------------------------------------------------------------------------
+
+Component:
+  Telegram/Resources/icon_packs/solar.icons
+  (embedded via Telegram/Resources/qrc/telegram/wiredgram_icon_packs.qrc as
+  :/gui/icon_packs/solar.icons)
+
+Creator / Copyright:
+  Damir Tuarshev / 480 Design (@r4in80w)
+  Telegram: https://t.me/r4in80w
+  GitHub: https://github.com/480-Design/Solar-Icon-Set
+  Figma Community: https://www.figma.com/community/file/1166831539721848736
+
+License:
+  Creative Commons Attribution 4.0 International (CC BY 4.0)
+  https://creativecommons.org/licenses/by/4.0/
+
+Modifications Notice:
+  Adapted from the Solar Icon Set into a deterministic Telegram Desktop .icons
+  archive for WiredGram (white-tintable SVG normalization, Android-to-Desktop
+  key mappings, desktop-native Solar SVG overrides, and reproducible ZIP
+  packaging with in-archive LICENSE.txt). No additional legal or technological
+  restrictions are applied to the artwork beyond the terms of CC BY 4.0.

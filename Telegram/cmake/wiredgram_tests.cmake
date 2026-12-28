@@ -140,6 +140,49 @@ wiredgram_add_unit_test(test_wiredgram_icon_packs
         desktop-app::external_zlib
 )
 
+wiredgram_add_unit_test(test_wiredgram_solar_pack
+    SOURCES
+        wiredgram/tests/test_wiredgram_solar_pack.cpp
+    STANDALONE_LIBS
+        Qt6::Gui
+        ZLIB::ZLIB
+    FULL_LIBS
+        desktop-app::lib_ui
+        desktop-app::external_zlib
+)
+set_target_properties(test_wiredgram_solar_pack PROPERTIES AUTORCC ON)
+target_sources(test_wiredgram_solar_pack
+PRIVATE
+    ${src_loc}/../Resources/qrc/telegram/wiredgram_icon_packs.qrc
+)
+if (WIREDGRAM_STANDALONE_TESTS)
+    target_sources(test_wiredgram_solar_pack
+    PRIVATE
+        ${telegram_loc}/lib_ui/ui/image/svg_safety.cpp
+    )
+    target_compile_definitions(test_wiredgram_solar_pack
+    PRIVATE
+        WIREDGRAM_STANDALONE_SOLAR_TEST=1
+    )
+    target_include_directories(test_wiredgram_solar_pack SYSTEM
+    PRIVATE
+        ${telegram_loc}/lib_ui
+    )
+    if (TARGET Qt6::Svg)
+        target_compile_definitions(test_wiredgram_solar_pack
+        PRIVATE
+            WIREDGRAM_HAS_QT_SVG=1
+        )
+        target_link_libraries(test_wiredgram_solar_pack PRIVATE Qt6::Svg)
+    endif()
+elseif (TARGET Qt${QT_VERSION_MAJOR}::Svg)
+    target_compile_definitions(test_wiredgram_solar_pack
+    PRIVATE
+        WIREDGRAM_HAS_QT_SVG=1
+    )
+    target_link_libraries(test_wiredgram_solar_pack PRIVATE Qt${QT_VERSION_MAJOR}::Svg)
+endif()
+
 wiredgram_add_unit_test(test_wiredgram_account_safety
     SOURCES
         wiredgram/tests/test_wiredgram_account_safety.cpp

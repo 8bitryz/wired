@@ -15,5 +15,8 @@ Telegram/Resources/zxcvbn/*.txt text eol=lf
 # Ensure lottie animations are treated as binary files
 *.lottie binary
 
+# Bundled and community icon pack archives are binary ZIP files
+*.icons binary
+
 # Raw float tables, such as the 3D diamond model data
 *.bin binary

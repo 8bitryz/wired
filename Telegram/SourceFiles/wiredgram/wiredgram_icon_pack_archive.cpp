@@ -29,6 +29,7 @@ namespace WiredGram::IconPacks {
 struct IconPackArchiveBuilder {
 	static IconPackArchive Build(
 			IconPackMetadata metadata,
+			QString licenseText,
 			base::flat_map<QString, QByteArray> desktopStaticIcons,
 			base::flat_map<QString, QByteArray> iconsStaticByKey,
 			base::flat_map<QString, LottieOverride> desktopLottieOverrides,
@@ -36,6 +37,7 @@ struct IconPackArchiveBuilder {
 			int skippedAssetCount) {
 		auto archive = IconPackArchive();
 		archive._metadata = std::move(metadata);
+		archive._licenseText = std::move(licenseText);
 		archive._desktopStaticIcons = std::move(desktopStaticIcons);
 		archive._iconsStaticByKey = std::move(iconsStaticByKey);
 		archive._desktopLottieOverrides = std::move(desktopLottieOverrides);
@@ -1420,6 +1422,52 @@ IconPackReadResult ReadIconPackArchive(
 		}
 	}
 
+	const auto readOptionalMetadataString = [&](
+			QLatin1StringView field,
+			int maxLength,
+			QString &outValue) -> bool {
+		const auto it = root.constFind(QString(field));
+		if (it == root.constEnd() || it.value().isNull()) {
+			return true;
+		}
+		if (!it.value().isString()) {
+			return false;
+		}
+		outValue = it.value().toString().trimmed();
+		if (outValue.size() > maxLength) {
+			outValue.truncate(maxLength);
+		}
+		return true;
+	};
+
+	auto license = QString();
+	if (!readOptionalMetadataString(
+			QLatin1StringView("license"),
+			kMaxLicenseLength,
+			license)) {
+		return MakeError(
+			IconPackErrorCode::InvalidMetadata,
+			u"metadata.json license must be a string"_q);
+	}
+	auto licenseUrl = QString();
+	if (!readOptionalMetadataString(
+			QLatin1StringView("licenseUrl"),
+			kMaxLicenseUrlLength,
+			licenseUrl)) {
+		return MakeError(
+			IconPackErrorCode::InvalidMetadata,
+			u"metadata.json licenseUrl must be a string"_q);
+	}
+	auto attribution = QString();
+	if (!readOptionalMetadataString(
+			QLatin1StringView("attribution"),
+			kMaxAttributionLength,
+			attribution)) {
+		return MakeError(
+			IconPackErrorCode::InvalidMetadata,
+			u"metadata.json attribution must be a string"_q);
+	}
+
 	auto rawIcons = base::flat_map<QString, QString>();
 	auto rawDesktop = base::flat_map<QString, QString>();
 	if (const auto iconsIt = root.constFind(u"icons"_q)
@@ -1451,6 +1499,27 @@ IconPackReadResult ReadIconPackArchive(
 	auto entryMap = base::flat_map<QString, const ZipEntryMeta*>();
 	for (const auto &entry : entries) {
 		entryMap.emplace(entry.path, &entry);
+	}
+
+	auto licenseText = QString();
+	if (const auto licenseIt = entryMap.find(prefix + u"LICENSE.txt"_q)
+		; licenseIt != entryMap.end()) {
+		auto licenseBytes = QByteArray();
+		auto licenseErrCode = IconPackErrorCode::None;
+		auto licenseErr = QString();
+		if (ExtractZipEntry(
+				archiveBytes,
+				*licenseIt->second,
+				kMaxMetadataBytes,
+				totalInflated,
+				licenseBytes,
+				IconPackErrorCode::MetadataTooLarge,
+				licenseErrCode,
+				licenseErr)) {
+			licenseText = QString::fromUtf8(licenseBytes);
+		} else if (licenseErrCode == IconPackErrorCode::UncompressedTooLarge) {
+			return MakeError(licenseErrCode, std::move(licenseErr));
+		}
 	}
 
 	auto staticCache = base::flat_map<QString, CachedAsset>();
@@ -1779,7 +1848,11 @@ IconPackReadResult ReadIconPackArchive(
 			.packName = packName,
 			.author = author,
 			.version = version,
+			.license = license,
+			.licenseUrl = licenseUrl,
+			.attribution = attribution,
 		},
+		std::move(licenseText),
 		std::move(desktopStatic),
 		std::move(iconsStatic),
 		std::move(desktopLottie),

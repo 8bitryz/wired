@@ -33,6 +33,14 @@ struct IconPackManager::ResolverState {
 	}
 };
 
+QByteArray LoadBundledSolarIconPackBytes() {
+	auto file = QFile(QString(kBundledSolarResourcePath));
+	if (!file.open(QIODevice::ReadOnly)) {
+		return QByteArray();
+	}
+	return file.readAll();
+}
+
 QString IconPackManager::DefaultStorageDir(const QString &workingDir) {
 	if (workingDir.isEmpty()) {
 		return QString();
@@ -81,12 +89,19 @@ IconPackReadOptions IconPackManager::makeReadOptions(bool allowReserved) const {
 }
 
 IconPackReadResult IconPackManager::registerBundledPack(
-		QByteArray archiveBytes) {
+		QByteArray archiveBytes,
+		QLatin1StringView expectedId) {
 	auto parsed = ReadIconPackArchive(archiveBytes, makeReadOptions(true));
 	if (!parsed.ok()) {
 		return parsed;
 	}
 	const auto packId = parsed.archive->metadata().packId;
+	if (!expectedId.isEmpty() && packId != expectedId) {
+		return IconPackReadResult{
+			.errorCode = IconPackErrorCode::InvalidMetadata,
+			.error = u"Unexpected bundled icon pack ID"_q,
+		};
+	}
 	auto archivePtr = std::make_shared<const IconPackArchive>(
 		std::move(*parsed.archive));
 	_packs[packId] = StoredPack{
@@ -103,6 +118,17 @@ IconPackReadResult IconPackManager::registerBundledPack(
 		.errorCode = IconPackErrorCode::None,
 		.archive = *archivePtr,
 	};
+}
+
+IconPackReadResult IconPackManager::registerBundledSolarPack() {
+	auto bytes = LoadBundledSolarIconPackBytes();
+	if (bytes.isEmpty()) {
+		return IconPackReadResult{
+			.errorCode = IconPackErrorCode::IoError,
+			.error = u"Bundled Solar icon pack resource is unavailable"_q,
+		};
+	}
+	return registerBundledPack(std::move(bytes), kBundledSolarPackId);
 }
 
 void IconPackManager::loadFromDisk() {

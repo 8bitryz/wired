@@ -55,11 +55,11 @@ cd wiredgram
 - [Inugram](https://github.com/teidesu/inugram) (MIT) — inspiration for the README tone, minimalist `ワ/` icon grammar, and stackable `.icons` Icon Pack architecture
 - [materialgram](https://github.com/kukuruzka165/materialgram) (GPL-3.0) — desktop Material You Theme inspiration
 - [exDesktop](https://github.com/metawka/exDesktop) (GPL-3.0 + Section 7 Additional Terms) — inspiration and reference for desktop privacy, archive, and Icon Pack integrations; credited per Section 7 with no exDesktop branding or services
-- **Solar** Icon Pack by [@r4in80w](https://t.me/r4in80w) ([480 Design](https://github.com/480-Design/Solar-Icon-Set)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (adapted and bundled as a desktop `.icons` pack)
+- **Solar** Icon Pack by Damir Tuarshev ([@r4in80w](https://t.me/r4in80w), [480 Design](https://github.com/480-Design/Solar-Icon-Set)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (adapted and bundled as a desktop `.icons` pack; see [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES))
 
 this project is AI-assisted: parts of the design, code, and documentation are written with LLM assistance and reviewed by the maintainer. AI-assisted contributions are welcome as long as they are disclosed and tested.
 
 ## license
 
 Distributed under the **GNU General Public License v3.0** (GPL-3.0) with the OpenSSL linking exception, matching upstream `tdesktop` — see [LICENSE](LICENSE) and [LEGAL](LEGAL).
-The bundled **Solar** Icon Pack remains licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The bundled **Solar** Icon Pack remains licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — see [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
