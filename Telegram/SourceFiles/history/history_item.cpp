@@ -89,6 +89,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wallet/wallet_ton_connect.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_edit_history_bridge.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_credits.h"
@@ -2461,6 +2462,15 @@ void HistoryItem::applyEdition(HistoryMessageEdition &&edition) {
 	//	}
 	//}
 
+	const auto previousEditDate = [&] {
+		if (const auto edited = Get<HistoryMessageEdited>()) {
+			if (edited->date > 0) {
+				return edited->date;
+			}
+		}
+		return date();
+	}();
+
 	const auto editingMedia = isEditingMedia();
 	const auto updatingSavedLocalEdit = !edition.savePreviousMedia
 		&& editingMedia;
@@ -2553,6 +2563,14 @@ void HistoryItem::applyEdition(HistoryMessageEdition &&edition) {
 			*edition.mtpMedia,
 			edition.isMediaUnread)
 		: PreparedServiceText();
+	if (!updatingSavedLocalEdit && serviceText.text.empty()) {
+		WiredGram::CaptureEditBeforeOverwrite(
+			this,
+			edition,
+			updatedText,
+			previousEditDate,
+			edition.savePreviousMedia);
+	}
 	if (updatingSavedLocalEdit) {
 		Get<HistoryMessageSavedMediaData>()->text = std::move(updatedText);
 	} else if (!serviceText.text.empty()) {

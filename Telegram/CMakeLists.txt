@@ -1375,6 +1375,8 @@ PRIVATE
     history/view/history_view_pinned_bar.h
     history/view/history_view_pinned_section.cpp
     history/view/history_view_pinned_section.h
+    history/view/history_view_edit_history_section.cpp
+    history/view/history_view_edit_history_section.h
     history/view/history_view_pinned_tracker.cpp
     history/view/history_view_pinned_tracker.h
     history/view/history_view_quick_action.cpp
@@ -2970,6 +2972,8 @@ PRIVATE
     window/themes/window_themes_generate_name.h
     wiredgram/wiredgram_deleted_archive_bridge.cpp
     wiredgram/wiredgram_deleted_archive_bridge.h
+    wiredgram/wiredgram_edit_history_bridge.cpp
+    wiredgram/wiredgram_edit_history_bridge.h
     wiredgram/wiredgram_icon_pack_runtime.cpp
     wiredgram/wiredgram_icon_pack_runtime.h
     apiwrap.cpp

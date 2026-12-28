@@ -133,6 +133,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_edit_history_bridge.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_chat.h"
@@ -3163,6 +3164,16 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					}
 				},
 				&st::menuIconMarkRead);
+		}
+		if (WiredGram::HasSavedEditHistory(item)) {
+			_menu->addAction(
+				tr::lng_context_wiredgram_edit_history(tr::now),
+				crl::guard(controller, [=] {
+					if (const auto target = session->data().message(itemId)) {
+						WiredGram::OpenEditHistoryViewer(controller, target);
+					}
+				}),
+				&st::menuIconEdit);
 		}
 	};
 	const auto addPhotoActions = [&](not_null<PhotoData*> photo, HistoryItem *item) {

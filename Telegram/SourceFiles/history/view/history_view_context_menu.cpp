@@ -114,6 +114,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/rect.h"
 #include "ui/ui_utility.h"
 #include "window/window_controller.h"
+#include "wiredgram/wiredgram_edit_history_bridge.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 #include "window/window_peer_menu.h"
 #include "window/window_peer_menu_contact.h"
@@ -1423,11 +1424,35 @@ void AddReadUntilHereAction(
 	}, &st::menuIconMarkRead);
 }
 
+void AddEditHistoryAction(
+		not_null<Ui::PopupMenu*> menu,
+		const ContextMenuRequest &request,
+		not_null<ListWidget*> list) {
+	const auto item = request.item;
+	if (!item
+		|| !request.selectedItems.empty()
+		|| !WiredGram::HasSavedEditHistory(item)) {
+		return;
+	}
+	const auto controller = list->controller();
+	const auto itemId = item->fullId();
+	menu->addAction(
+		tr::lng_context_wiredgram_edit_history(tr::now),
+		crl::guard(controller, [=] {
+			if (const auto target = controller->session().data().message(
+					itemId)) {
+				WiredGram::OpenEditHistoryViewer(controller, target);
+			}
+		}),
+		&st::menuIconEdit);
+}
+
 void AddMessageActions(
 		not_null<Ui::PopupMenu*> menu,
 		const ContextMenuRequest &request,
 		not_null<ListWidget*> list) {
 	AddReadUntilHereAction(menu, request, list);
+	AddEditHistoryAction(menu, request, list);
 	AddPostLinkAction(menu, request, list);
 	AddForwardAction(menu, request, list);
 	AddOfferAction(menu, request, list);

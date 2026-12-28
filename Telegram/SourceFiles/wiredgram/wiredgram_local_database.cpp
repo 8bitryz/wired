@@ -1058,6 +1058,75 @@ DbResult<int> LocalDatabase::evictEditRevisionsToLimit(int maxRows) {
 	return { {}, sqlite3_changes(_db) };
 }
 
+auto LocalDatabase::listEditedMessageIdsForPeer(
+		uint64 peerId,
+		int64 minCapturedAt) const
+-> DbResult<std::vector<int64>> {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return { NotOpenError(), {} };
+	}
+	auto stmt = Statement();
+	const auto sql = (minCapturedAt > 0)
+		? "SELECT DISTINCT msg_id FROM message_edit_revisions "
+			"WHERE peer_id = ?1 AND captured_at >= ?2;"
+		: "SELECT DISTINCT msg_id FROM message_edit_revisions "
+			"WHERE peer_id = ?1;";
+	if (const auto status = stmt.prepare(_db, sql); !status) {
+		return { status, {} };
+	}
+	if (sqlite3_bind_int64(stmt.get(), 1, ToSqlInt64(peerId)) != SQLITE_OK) {
+		return { SqliteError(_db), {} };
+	}
+	if (minCapturedAt > 0
+		&& sqlite3_bind_int64(stmt.get(), 2, minCapturedAt) != SQLITE_OK) {
+		return { SqliteError(_db), {} };
+	}
+	auto ids = std::vector<int64>();
+	while (true) {
+		const auto rc = sqlite3_step(stmt.get());
+		if (rc == SQLITE_DONE) {
+			break;
+		}
+		if (rc != SQLITE_ROW) {
+			return { SqliteError(_db), {} };
+		}
+		ids.push_back(sqlite3_column_int64(stmt.get(), 0));
+	}
+	return { {}, std::move(ids) };
+}
+
+DbResult<int64> LocalDatabase::countEditRevisions(
+		std::optional<uint64> peerId,
+		std::optional<int64> msgId) const {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return { NotOpenError(), 0 };
+	}
+	auto stmt = Statement();
+	const auto sql = (peerId && msgId)
+		? "SELECT COUNT(*) FROM message_edit_revisions "
+			"WHERE peer_id = ?1 AND msg_id = ?2;"
+		: peerId
+		? "SELECT COUNT(*) FROM message_edit_revisions WHERE peer_id = ?1;"
+		: "SELECT COUNT(*) FROM message_edit_revisions;";
+	if (const auto status = stmt.prepare(_db, sql); !status) {
+		return { status, 0 };
+	}
+	if (peerId
+		&& sqlite3_bind_int64(stmt.get(), 1, ToSqlInt64(*peerId)) != SQLITE_OK) {
+		return { SqliteError(_db), 0 };
+	}
+	if (peerId && msgId
+		&& sqlite3_bind_int64(stmt.get(), 2, *msgId) != SQLITE_OK) {
+		return { SqliteError(_db), 0 };
+	}
+	if (sqlite3_step(stmt.get()) != SQLITE_ROW) {
+		return { SqliteError(_db), 0 };
+	}
+	return { {}, sqlite3_column_int64(stmt.get(), 0) };
+}
+
 DbStatus LocalDatabase::upsertGhostReadWatermark(
 		const GhostReadWatermarkRecord &record) {
 	auto lock = std::scoped_lock(_mutex);

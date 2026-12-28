@@ -937,6 +937,10 @@ chatSuggestChangeIcon: IconEmoji {
 	icon: icon{{ "chat/paid_edit", windowFg }};
 	padding: margins(0px, -2px, 0px, 0px);
 }
+historyWiredGramEditedIconEmoji: IconEmoji {
+	icon: icon{{ "chat/paid_edit-14x14", windowFg }};
+	padding: margins(0px, 2px, 0px, 0px);
+}
 
 
 repliesEmptyIcon: icon{{ "chat/large_quickreply", msgServiceFg }};

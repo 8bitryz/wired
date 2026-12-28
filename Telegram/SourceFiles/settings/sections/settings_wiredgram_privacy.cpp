@@ -7,12 +7,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_wiredgram_privacy.h"
 
+#include "base/unixtime.h"
 #include "boxes/abstract_box.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "settings/sections/settings_wiredgram.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
+#include "ui/boxes/single_choice_box.h"
 #include "ui/widgets/buttons.h"
 #include "ui/layers/generic_box.h"
 #include "ui/widgets/checkbox.h"
@@ -20,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/vertical_layout.h"
 #include "window/window_session_controller.h"
 #include "wiredgram/wiredgram_deleted_archive.h"
+#include "wiredgram/wiredgram_edit_history.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_layers.h"
@@ -451,6 +454,86 @@ void EditDeletedMark(
 	}
 }
 
+void EditEditedMark(
+		not_null<Main::Session*> session,
+		Window::SessionController *controller) {
+	auto box = Box([=](not_null<Ui::GenericBox*> box) {
+		const auto field = box->addRow(object_ptr<Ui::InputField>(
+			box,
+			st::defaultInputField,
+			tr::lng_settings_wiredgram_archive_edited_mark_placeholder(),
+			session->wiredgramEditHistory().editedMark()));
+		field->setMaxLength(32);
+		const auto save = [=] {
+			session->wiredgramEditHistory().setEditedMark(
+				field->getLastText().trimmed());
+			box->closeBox();
+		};
+		field->submits() | rpl::on_next(save, field->lifetime());
+		box->setFocusCallback([=] {
+			field->setFocusFast();
+		});
+		box->setTitle(tr::lng_settings_wiredgram_archive_edited_mark_title());
+		box->addButton(tr::lng_settings_save(), save);
+		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+	});
+	if (controller) {
+		controller->show(std::move(box));
+	} else {
+		Ui::show(std::move(box));
+	}
+}
+
+[[nodiscard]] QString FormatRetentionDays(int days) {
+	if (days <= 0) {
+		return tr::lng_settings_wiredgram_archive_retention_forever(tr::now);
+	}
+	return tr::lng_days(tr::now, lt_count, days);
+}
+
+void ChooseArchiveRetention(
+		not_null<Main::Session*> session,
+		Window::SessionController *controller) {
+	const auto values = std::array{ 0, 30, 90, 365 };
+	const auto current = session->wiredgramEditHistory().retentionDays();
+	auto initial = 0;
+	for (auto i = 0; i < int(values.size()); ++i) {
+		if (values[size_t(i)] == current) {
+			initial = i;
+			break;
+		}
+	}
+	auto box = Box([=](not_null<Ui::GenericBox*> box) {
+		const auto options = std::vector<QString>{
+			FormatRetentionDays(0),
+			FormatRetentionDays(30),
+			FormatRetentionDays(90),
+			FormatRetentionDays(365),
+		};
+		SingleChoiceBox(box, {
+			.title = tr::lng_settings_wiredgram_archive_retention_title(),
+			.options = options,
+			.initialSelection = initial,
+			.callback = [=](int index) {
+				if (index < 0 || index >= int(values.size())) {
+					return;
+				}
+				const auto days = values[size_t(index)];
+				session->wiredgramEditHistory().setRetentionDays(days);
+				if (days > 0) {
+					session->wiredgramEditHistory().pruneExpired(
+						int64(base::unixtime::now()));
+				}
+			},
+		});
+	});
+	if (controller) {
+		controller->show(std::move(box));
+	} else {
+		Ui::show(std::move(box));
+	}
+}
+
 void AddArchiveToggle(
 		SectionBuilder &builder,
 		QString id,
@@ -479,6 +562,7 @@ void AddArchiveToggle(
 void BuildMessageArchiveSection(SectionBuilder &builder) {
 	const auto session = builder.session();
 	const auto archive = &session->wiredgramDeletedArchive();
+	const auto editHistory = &session->wiredgramEditHistory();
 	builder.addSkip();
 	builder.addSubsectionTitle({
 		.id = u"wiredgram/privacy/message_archive"_q,
@@ -505,6 +589,16 @@ void BuildMessageArchiveSection(SectionBuilder &builder) {
 		{ u"deleted"_q, u"archive"_q, u"save"_q, u"messages"_q });
 	AddArchiveToggle(
 		builder,
+		u"wiredgram/privacy/message_archive/save_edit_history"_q,
+		tr::lng_settings_wiredgram_archive_save_edits(),
+		editHistory->saveEditHistoryValue(),
+		[=] { return editHistory->saveEditHistory(); },
+		[=](bool checked) {
+			editHistory->setSaveEditHistory(checked);
+		},
+		{ u"edit"_q, u"history"_q, u"archive"_q, u"revisions"_q });
+	AddArchiveToggle(
+		builder,
 		u"wiredgram/privacy/message_archive/include_channels"_q,
 		tr::lng_settings_wiredgram_archive_include_channels(),
 		archive->includeChannelsValue(),
@@ -512,7 +606,7 @@ void BuildMessageArchiveSection(SectionBuilder &builder) {
 		[=](bool checked) {
 			archive->setIncludeChannels(checked);
 		},
-		{ u"deleted"_q, u"archive"_q, u"channels"_q });
+		{ u"deleted"_q, u"edited"_q, u"archive"_q, u"channels"_q });
 	AddArchiveToggle(
 		builder,
 		u"wiredgram/privacy/message_archive/fade"_q,
@@ -538,6 +632,48 @@ void BuildMessageArchiveSection(SectionBuilder &builder) {
 		}),
 		.onClick = [=] { EditDeletedMark(session, controller); },
 		.keywords = { u"deleted"_q, u"mark"_q, u"label"_q },
+	});
+	AddArchiveToggle(
+		builder,
+		u"wiredgram/privacy/message_archive/edited_mark_icon"_q,
+		tr::lng_settings_wiredgram_archive_edited_mark_icon(),
+		editHistory->editedMarkStyleValue(
+		) | rpl::map([](WiredGram::EditedMarkStyle style) {
+			return style == WiredGram::EditedMarkStyle::Icon;
+		}) | rpl::distinct_until_changed(),
+		[=] {
+			return editHistory->editedMarkStyle()
+				== WiredGram::EditedMarkStyle::Icon;
+		},
+		[=](bool checked) {
+			editHistory->setEditedMarkStyle(checked
+				? WiredGram::EditedMarkStyle::Icon
+				: WiredGram::EditedMarkStyle::Text);
+		},
+		{ u"edited"_q, u"mark"_q, u"icon"_q, u"vector"_q });
+	builder.addButton({
+		.id = u"wiredgram/privacy/message_archive/edited_mark"_q,
+		.title = tr::lng_settings_wiredgram_archive_edited_mark(),
+		.st = &st::settingsButtonNoIcon,
+		.label = editHistory->editedMarkValue(
+		) | rpl::map([](const QString &mark) {
+			return mark.trimmed().isEmpty()
+				? tr::lng_settings_wiredgram_archive_mark_none(tr::now)
+				: mark;
+		}),
+		.onClick = [=] { EditEditedMark(session, controller); },
+		.keywords = { u"edited"_q, u"mark"_q, u"label"_q },
+	});
+	builder.addButton({
+		.id = u"wiredgram/privacy/message_archive/retention"_q,
+		.title = tr::lng_settings_wiredgram_archive_retention(),
+		.st = &st::settingsButtonNoIcon,
+		.label = editHistory->retentionDaysValue(
+		) | rpl::map([](int days) {
+			return FormatRetentionDays(days);
+		}),
+		.onClick = [=] { ChooseArchiveRetention(session, controller); },
+		.keywords = { u"archive"_q, u"retention"_q, u"days"_q, u"expire"_q },
 	});
 
 	builder.addSkip();

@@ -68,6 +68,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_lock_widgets.h"
 #include "window/window_session_controller.h"
 #include "wiredgram/wiredgram_deleted_archive.h"
+#include "wiredgram/wiredgram_edit_history.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 #include "wiredgram/wiredgram_hidden_participants.h"
 #include "wiredgram/wiredgram_settings.h"
@@ -122,6 +123,10 @@ Session::Session(
 	_userId.bare,
 	local().wiredgramDatabase(),
 	_wiredgramGhost.get()))
+, _wiredgramEditHistory(std::make_unique<WiredGram::EditHistoryArchive>(
+	WiredGram::Settings::Global(),
+	_userId.bare,
+	local().wiredgramDatabase()))
 , _wiredgramHiddenParticipants(
 	std::make_unique<WiredGram::HiddenParticipantsStore>(
 		WiredGram::Settings::Global()))
@@ -205,6 +210,29 @@ Session::Session(
 , _fastButtonsBots(std::make_unique<Support::FastButtonsBots>(this))
 , _saveSettingsTimer([=] { saveSettings(); }) {
 	Expects(_settings != nullptr);
+
+	_wiredgramEditHistory->pruneExpired(int64(base::unixtime::now()));
+	_wiredgramEditHistory->markConfigChanges(
+	) | rpl::on_next([=] {
+		for (const auto &[peerId, msgId]
+				: _wiredgramEditHistory->cachedEditedMessages()) {
+			if (const auto item = _data->message(PeerId(peerId), MsgId(msgId))) {
+				_data->requestItemResize(item);
+			}
+		}
+	}, _lifetime);
+	_wiredgramEditHistory->revisionsChanged(
+	) | rpl::on_next([=](const std::pair<uint64, int64> &key) {
+		if (key.second > 0) {
+			if (const auto item = _data->message(
+					PeerId(key.first),
+					MsgId(key.second))) {
+				_data->requestItemResize(item);
+			}
+		} else if (const auto history = _data->historyLoaded(PeerId(key.first))) {
+			history->forceFullResize();
+		}
+	}, _lifetime);
 
 	_api->requestTermsUpdate();
 	_api->requestFullPeer(_user);
@@ -344,6 +372,7 @@ void Session::finishLogout() {
 	unlockTerms();
 	_wiredgramGhost->clearLocalState();
 	_wiredgramDeletedArchive->clearLocalState();
+	_wiredgramEditHistory->clearLocalState();
 	_wiredgramHiddenParticipants->clearAll();
 	data().stories().drafts().clear();
 	data().stories().editSources().clear();

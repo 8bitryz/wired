@@ -217,6 +217,13 @@ wiredgram_add_unit_test(test_wiredgram_deleted_archive
         tdesktop::wiredgram_sqlite
 )
 
+wiredgram_add_unit_test(test_wiredgram_edit_history
+    SOURCES
+        wiredgram/tests/test_wiredgram_edit_history.cpp
+    EXTRA_LIBS
+        tdesktop::wiredgram_sqlite
+)
+
 wiredgram_add_unit_test(test_wiredgram_ghost_mode
     SOURCES
         wiredgram/tests/test_wiredgram_ghost_mode.cpp

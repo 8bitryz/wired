@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "mtproto/mtproto_response.h"
 #include "ui/boxes/confirm_box.h"
+#include "wiredgram/wiredgram_edit_history_bridge.h"
 
 namespace Api {
 namespace {
@@ -406,6 +407,7 @@ void EditMessageWithUploadedMedia(
 	const auto itemId = item->fullId();
 	const auto done = [=](Fn<void()> applyUpdates) {
 		if (const auto item = session->data().message(itemId)) {
+			WiredGram::CaptureSavedMediaEditBeforeClear(item);
 			item->removeFromSharedMediaIndex();
 			item->clearSavedMedia();
 			item->addToSharedMediaIndex();

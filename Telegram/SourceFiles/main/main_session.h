@@ -91,6 +91,7 @@ class Session;
 
 namespace WiredGram {
 class DeletedMessageArchive;
+class EditHistoryArchive;
 class GhostModePolicy;
 class HiddenParticipantsStore;
 } // namespace WiredGram
@@ -240,6 +241,9 @@ public:
 	[[nodiscard]] WiredGram::DeletedMessageArchive &wiredgramDeletedArchive() const {
 		return *_wiredgramDeletedArchive;
 	}
+	[[nodiscard]] WiredGram::EditHistoryArchive &wiredgramEditHistory() const {
+		return *_wiredgramEditHistory;
+	}
 	[[nodiscard]] auto wiredgramHiddenParticipants() const
 	-> WiredGram::HiddenParticipantsStore & {
 		return *_wiredgramHiddenParticipants;
@@ -341,6 +345,7 @@ private:
 	const std::unique_ptr<SessionSettings> _settings;
 	const std::unique_ptr<WiredGram::GhostModePolicy> _wiredgramGhost;
 	const std::unique_ptr<WiredGram::DeletedMessageArchive> _wiredgramDeletedArchive;
+	const std::unique_ptr<WiredGram::EditHistoryArchive> _wiredgramEditHistory;
 	const std::unique_ptr<WiredGram::HiddenParticipantsStore>
 		_wiredgramHiddenParticipants;
 	const std::unique_ptr<Data::Changes> _changes;

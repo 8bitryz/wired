@@ -203,6 +203,13 @@ public:
 	[[nodiscard]] DbResult<int> evictEditRevisionsOlderThan(
 		int64 capturedBefore);
 	[[nodiscard]] DbResult<int> evictEditRevisionsToLimit(int maxRows);
+	[[nodiscard]] auto listEditedMessageIdsForPeer(
+		uint64 peerId,
+		int64 minCapturedAt = 0) const
+	-> DbResult<std::vector<int64>>;
+	[[nodiscard]] DbResult<int64> countEditRevisions(
+		std::optional<uint64> peerId = std::nullopt,
+		std::optional<int64> msgId = std::nullopt) const;
 
 	[[nodiscard]] DbStatus upsertGhostReadWatermark(
 		const GhostReadWatermarkRecord &record);
