@@ -18,11 +18,11 @@
 	url = https://github.com/desktop-app/lib_base.git
 [submodule "Telegram/codegen"]
 	path = Telegram/codegen
-	url = https://github.com/batyka2001/codegen.git
+	url = https://gitlab.com/8888moe/codegen.git
 	branch = wiredgram
 [submodule "Telegram/lib_ui"]
 	path = Telegram/lib_ui
-	url = https://github.com/batyka2001/lib_ui.git
+	url = https://gitlab.com/8888moe/lib_ui.git
 	branch = wiredgram
 [submodule "Telegram/lib_lottie"]
 	path = Telegram/lib_lottie
