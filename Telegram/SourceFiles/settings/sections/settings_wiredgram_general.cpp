@@ -1,0 +1,144 @@
+/*
+This file is part of Telegram Desktop,
+the official desktop application for the Telegram messaging service.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#include "settings/sections/settings_wiredgram_general.h"
+
+#include "lang/lang_keys.h"
+#include "settings/sections/settings_wiredgram.h"
+#include "settings/settings_builder.h"
+#include "settings/settings_common_session.h"
+#include "ui/wrap/vertical_layout.h"
+
+#include "styles/style_menu_icons.h"
+
+namespace Settings {
+namespace {
+
+using namespace Builder;
+
+void BuildLocalPremiumSection(SectionBuilder &builder) {
+	builder.addSkip();
+	builder.addSubsectionTitle({
+		.id = u"wiredgram/general/local_premium"_q,
+		.title = tr::lng_settings_wiredgram_local_premium(),
+		.keywords = {
+			u"wiredgram"_q,
+			u"local premium"_q,
+			u"sponsored"_q,
+			u"limits"_q,
+		},
+	});
+	builder.addSkip();
+	builder.addDividerText(tr::lng_settings_wiredgram_local_premium_about());
+}
+
+void BuildRegistrationDateSection(SectionBuilder &builder) {
+	builder.addSkip();
+	builder.addSubsectionTitle({
+		.id = u"wiredgram/general/registration_date"_q,
+		.title = tr::lng_settings_wiredgram_registration_date(),
+		.keywords = {
+			u"wiredgram"_q,
+			u"registration date"_q,
+			u"estimate"_q,
+			u"profile"_q,
+		},
+	});
+	builder.addSkip();
+	builder.addDividerText(
+		tr::lng_settings_wiredgram_registration_date_about());
+}
+
+void BuildHiddenParticipantsSection(SectionBuilder &builder) {
+	builder.addSkip();
+	builder.addSubsectionTitle({
+		.id = u"wiredgram/general/hidden_participants"_q,
+		.title = tr::lng_settings_wiredgram_hidden_participants(),
+		.keywords = {
+			u"wiredgram"_q,
+			u"hidden participant"_q,
+			u"hidden participants"_q,
+			u"members"_q,
+			u"groups"_q,
+		},
+	});
+	builder.addSkip();
+	builder.addDividerText(
+		tr::lng_settings_wiredgram_hidden_participants_about());
+}
+
+void BuildGeneralPreferencesSection(SectionBuilder &builder) {
+	builder.addSkip();
+	builder.addSubsectionTitle({
+		.id = u"wiredgram/general/preferences"_q,
+		.title = tr::lng_settings_wiredgram_preferences(),
+		.keywords = {
+			u"wiredgram"_q,
+			u"general"_q,
+			u"preferences"_q,
+			u"toggles"_q,
+		},
+	});
+	builder.addSkip();
+	builder.addDividerText(tr::lng_settings_wiredgram_preferences_about());
+}
+
+void BuildWiredGramGeneralSectionContent(SectionBuilder &builder) {
+	BuildLocalPremiumSection(builder);
+	BuildRegistrationDateSection(builder);
+	BuildHiddenParticipantsSection(builder);
+	BuildGeneralPreferencesSection(builder);
+}
+
+class WiredGramGeneral final : public Section<WiredGramGeneral> {
+public:
+	WiredGramGeneral(
+		QWidget *parent,
+		not_null<Window::SessionController*> controller);
+
+	[[nodiscard]] rpl::producer<QString> title() override;
+
+private:
+	void setupContent();
+
+};
+
+const auto kMeta = BuildHelper({
+	.id = WiredGramGeneral::Id(),
+	.parentId = WiredGramId(),
+	.title = &tr::lng_settings_wiredgram_general,
+	.icon = &st::menuIconManage,
+}, BuildWiredGramGeneralSectionContent);
+
+const SectionBuildMethod kWiredGramGeneralSection = kMeta.build;
+
+WiredGramGeneral::WiredGramGeneral(
+	QWidget *parent,
+	not_null<Window::SessionController*> controller)
+: Section(parent, controller) {
+	setupContent();
+}
+
+rpl::producer<QString> WiredGramGeneral::title() {
+	return tr::lng_settings_wiredgram_general();
+}
+
+void WiredGramGeneral::setupContent() {
+	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
+
+	build(content, kWiredGramGeneralSection);
+
+	Ui::ResizeFitChild(this, content);
+}
+
+} // namespace
+
+Type WiredGramGeneralId() {
+	return WiredGramGeneral::Id();
+}
+
+} // namespace Settings

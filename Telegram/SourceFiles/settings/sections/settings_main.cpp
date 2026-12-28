@@ -55,6 +55,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/sections/settings_notifications.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/sections/settings_privacy_security.h"
+#include "settings/sections/settings_wiredgram.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_codes.h"
 #include "settings/settings_common_session.h"
@@ -469,6 +470,22 @@ void BuildSectionButtons(SectionBuilder &builder) {
 			Guard = LanguageBox::Show(controller);
 		},
 		.keywords = { u"translate"_q, u"localization"_q, u"language"_q },
+	});
+
+	builder.addSectionButton({
+		.title = tr::lng_settings_wiredgram(),
+		.targetSection = WiredGramId(),
+		.icon = { &st::menuIconCustomize },
+		.keywords = {
+			u"wiredgram"_q,
+			u"appearance"_q,
+			u"privacy"_q,
+			u"archive"_q,
+			u"ghost"_q,
+			u"material"_q,
+			u"icons"_q,
+			u"premium"_q,
+		},
 	});
 }
 

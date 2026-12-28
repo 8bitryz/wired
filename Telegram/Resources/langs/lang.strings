@@ -9749,4 +9749,26 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_dictation_all_styles" = "All Styles";
 "lng_dictation_original" = "Restore Original";
 
+"lng_settings_wiredgram" = "WiredGram";
+"lng_settings_wiredgram_about" = "Configure WiredGram appearance, privacy, archive, and client preferences.";
+"lng_settings_wiredgram_appearance" = "Appearance";
+"lng_settings_wiredgram_material_you" = "Material You Theme";
+"lng_settings_wiredgram_material_you_about" = "Dynamic light and dark palettes derived from the system accent, wallpaper, or a custom seed color.";
+"lng_settings_wiredgram_icon_pack" = "Icon Pack";
+"lng_settings_wiredgram_icon_pack_about" = "Install and stack custom .icons bundles to override application icons and animations.";
+"lng_settings_wiredgram_privacy" = "Privacy & Archive";
+"lng_settings_wiredgram_ghost_mode" = "Ghost Mode";
+"lng_settings_wiredgram_ghost_mode_about" = "Suppress outgoing read receipts, typing and online presence, and story views.";
+"lng_settings_wiredgram_message_archive" = "Message Archive";
+"lng_settings_wiredgram_message_archive_about" = "Preserve deleted messages and prior edit revisions in encrypted local storage.";
+"lng_settings_wiredgram_general" = "General";
+"lng_settings_wiredgram_local_premium" = "Local Premium";
+"lng_settings_wiredgram_local_premium_about" = "Client-side controls for hiding sponsored messages and relaxing local limits.";
+"lng_settings_wiredgram_registration_date" = "Registration Date Estimate";
+"lng_settings_wiredgram_registration_date_about" = "Display account creation dates in profiles using server data and local User ID estimates.";
+"lng_settings_wiredgram_hidden_participants" = "Hidden Participants";
+"lng_settings_wiredgram_hidden_participants_about" = "Passively discover and list members of groups whose participant list is hidden by the server.";
+"lng_settings_wiredgram_preferences" = "Preferences";
+"lng_settings_wiredgram_preferences_about" = "Additional client-side behavior toggles for WiredGram.";
+
 // Keys finished
