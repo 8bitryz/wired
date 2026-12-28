@@ -329,6 +329,10 @@ void Polls::sendVotes(
 		options,
 		ranges::back_inserter(prepared),
 		[](const QByteArray &option) { return MTP_bytes(option); });
+	_session->data().histories().readInboxOnGhostAction(
+		item->history(),
+		item->topicRootId(),
+		item->sublistPeerId());
 	const auto requestId = _api.request(MTPmessages_SendVote(
 		peer->input(),
 		MTP_int(item->id),

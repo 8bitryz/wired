@@ -4156,9 +4156,11 @@ mtpRequestId ApiWrap::requestGlobalMedia(
 }
 
 void ApiWrap::sendAction(const SendAction &action) {
-	if (!action.options.scheduled
+	if ((!action.options.scheduled || action.options.ghostScheduled)
 		&& !action.options.shortcutId
 		&& !action.replaceMediaOf) {
+		_session->wiredgramGhost().triggerReadOnAction(
+			action.history->peer->id.value);
 		const auto topicRootId = action.replyTo.topicRootId;
 		const auto topic = topicRootId
 			? action.history->peer->forumTopicFor(topicRootId)
@@ -4205,7 +4207,7 @@ void ApiWrap::finishForwarding(const SendAction &action, bool forward) {
 	if (!action.options.shortcutId) {
 		_session->changes().historyUpdated(
 			history,
-			(action.options.scheduled
+			((action.options.scheduled && !action.options.ghostScheduled)
 				? Data::HistoryUpdate::Flag::ScheduledSent
 				: Data::HistoryUpdate::Flag::MessageSent));
 	}
@@ -4615,7 +4617,7 @@ void ApiWrap::sendSharedContact(
 	_session->data().sendHistoryChangeNotifications();
 	_session->changes().historyUpdated(
 		history,
-		(action.options.scheduled
+		((action.options.scheduled && !action.options.ghostScheduled)
 			? Data::HistoryUpdate::Flag::ScheduledSent
 			: Data::HistoryUpdate::Flag::MessageSent));
 }
@@ -4630,6 +4632,11 @@ void ApiWrap::sendVoiceMessage(
 	auto sendAction = action;
 	auto caption = TextWithTags();
 	WiredGram::ApplyDeletedReplyPseudoQuote(_session, sendAction, caption);
+	Api::ApplyGhostScheduling(
+		_session,
+		sendAction,
+		_session->ephemeralMessages().isEphemeralBotReply(
+			sendAction.replyTo.messageId));
 	const auto to = FileLoadTaskOptions(sendAction);
 	_fileLoader->addTask(
 		std::make_unique<FileLoadTask>(FileLoadTask::VoiceArgs{
@@ -4716,6 +4723,21 @@ void ApiWrap::sendFiles(
 			action,
 			list.files.front().caption);
 	}
+	const auto hasTtlMedia = ranges::any_of(
+		list.files,
+		&Ui::PreparedFile::ttlSeconds);
+	const auto hasEphemeralCaption = ephemeral.isEphemeralBotReply(
+			action.replyTo.messageId)
+		|| ranges::any_of(list.files, [&](const Ui::PreparedFile &file) {
+			return ephemeral.hasEphemeralCommand(
+				action.history->peer,
+				file.caption.text);
+		});
+	Api::ApplyGhostScheduling(
+		_session,
+		action,
+		hasEphemeralCaption,
+		hasTtlMedia);
 	const auto to = FileLoadTaskOptions(action);
 	const auto animationAsGif = !Data::RestrictionError(
 		action.history->peer,
@@ -4779,6 +4801,11 @@ void ApiWrap::sendFile(
 	auto sendAction = action;
 	auto caption = TextWithTags();
 	WiredGram::ApplyDeletedReplyPseudoQuote(_session, sendAction, caption);
+	Api::ApplyGhostScheduling(
+		_session,
+		sendAction,
+		_session->ephemeralMessages().isEphemeralBotReply(
+			sendAction.replyTo.messageId));
 	const auto to = FileLoadTaskOptions(sendAction);
 	const auto spoiler = false;
 	_fileLoader->addTask(std::make_unique<FileLoadTask>(FileLoadTask::Args{
@@ -4842,6 +4869,8 @@ void ApiWrap::cancelLocalItem(not_null<HistoryItem*> item) {
 void ApiWrap::sendShortcutMessages(
 		not_null<PeerData*> peer,
 		BusinessShortcutId id) {
+	_session->data().histories().readInboxOnGhostAction(
+		_session->data().history(peer));
 	auto ids = QVector<MTPint>();
 	auto randomIds = QVector<MTPlong>();
 	request(MTPmessages_SendQuickReplyMessages(
@@ -4872,6 +4901,7 @@ void ApiWrap::sendRichMessage(
 			summary.text);
 	if (!ephemeral) {
 		StripEphemeralReply(_session, action.replyTo);
+		Api::ApplyGhostScheduling(_session, action, false);
 	}
 	const auto newId = FullMsgId(
 		peer->id,
@@ -4912,7 +4942,7 @@ void ApiWrap::sendRichMessage(
 	_session->data().sendHistoryChangeNotifications();
 	_session->changes().historyUpdated(
 		history,
-		(action.options.scheduled
+		((action.options.scheduled && !action.options.ghostScheduled)
 			? Data::HistoryUpdate::Flag::ScheduledSent
 			: Data::HistoryUpdate::Flag::MessageSent));
 }
@@ -5154,6 +5184,17 @@ void ApiWrap::sendMessage(
 		}
 	};
 
+	const auto ephemeral = _session->ephemeralMessages().wouldSend(message);
+	const auto isEphemeralCommand = ephemeral
+		|| _session->ephemeralMessages().hasEphemeralCommand(
+			peer,
+			message.textWithTags.text);
+	Api::ApplyGhostScheduling(
+		_session,
+		message.action,
+		isEphemeralCommand,
+		false,
+		commandOnly);
 	auto action = message.action;
 	action.generateLocal = true;
 	if (!commandOnly) {
@@ -5171,7 +5212,6 @@ void ApiWrap::sendMessage(
 		? replyTo->topicRootId()
 		: Data::ForumTopic::kGeneralId;
 	const auto topic = peer->forumTopicFor(topicRootId);
-	const auto ephemeral = _session->ephemeralMessages().wouldSend(message);
 	if (!ephemeral
 		&& !(topic ? Data::CanSendTexts(topic) : Data::CanSendTexts(peer))) {
 		report(false);
@@ -5567,6 +5607,7 @@ void ApiWrap::sendInlineResult(
 		std::optional<MsgId> localMessageId,
 		Fn<void(bool)> done) {
 	StripEphemeralReply(_session, action.replyTo);
+	Api::ApplyGhostScheduling(_session, action);
 	sendAction(action);
 
 	const auto history = action.history;

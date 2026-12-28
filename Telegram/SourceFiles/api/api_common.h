@@ -38,6 +38,7 @@ struct SendOptions {
 	bool hideViaBot = false;
 	bool mediaSpoiler = false;
 	bool welcomeTemplate = false;
+	bool ghostScheduled = false;
 	bool fromStickerSet = false;
 	bool skipComposerCleanup = false;
 	bool skipAiRewrite = false;

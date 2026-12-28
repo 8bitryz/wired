@@ -112,6 +112,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/themes/window_theme_preview.h"
 #include "window/window_controller.h"
 #include "window/window_peer_menu.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_calls.h"
 #include "styles/style_chat.h"
@@ -3204,6 +3205,9 @@ void OverlayWidget::clearSession() {
 }
 
 OverlayWidget::~OverlayWidget() {
+	if (const auto previous = base::take(_storiesSession)) {
+		previous->wiredgramGhost().onStoryViewerClosed();
+	}
 	clearSession();
 
 	// Otherwise dropdownHidden() may be called from the destructor.
@@ -8331,13 +8335,18 @@ void OverlayWidget::setStoriesPeer(PeerData *peer) {
 	} else if (!peer) {
 		_videoStream = nullptr;
 		_stories = nullptr;
-		_storiesSession = nullptr;
+		if (const auto previous = base::take(_storiesSession)) {
+			previous->wiredgramGhost().onStoryViewerClosed();
+		}
 		updateStoryCaptionLayer();
 		_storiesChanged.fire({});
 		updateNavigationControlsGeometry();
 	} else if (_storiesSession != session) {
 		_videoStream = nullptr;
 		_stories = nullptr;
+		if (const auto previous = base::take(_storiesSession)) {
+			previous->wiredgramGhost().onStoryViewerClosed();
+		}
 		_storiesSession = session;
 		const auto delegate = static_cast<Stories::Delegate*>(this);
 		_stories = std::make_unique<Stories::View>(delegate);

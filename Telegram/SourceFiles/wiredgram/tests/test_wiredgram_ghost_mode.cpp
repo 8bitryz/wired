@@ -32,12 +32,17 @@ using WiredGram::ContentsReadContext;
 using WiredGram::GhostModePolicy;
 using WiredGram::GhostModeState;
 using WiredGram::GhostOfflineScheduler;
+using WiredGram::GhostScheduleContext;
 using WiredGram::GhostScope;
 using WiredGram::GhostToggle;
 using WiredGram::GhostVector;
+using WiredGram::GhostWorkflowConfig;
 using WiredGram::LocalDatabase;
 using WiredGram::PayloadCipher;
+using WiredGram::SendSilentMode;
 using WiredGram::Settings;
+using WiredGram::StoryOpenAction;
+using WiredGram::StoryPromptChoice;
 
 [[nodiscard]] QString ExpectTrue(const char *label, bool condition) {
 	return condition
@@ -788,6 +793,454 @@ using WiredGram::Settings;
 	});
 }
 
+[[nodiscard]] QString CheckSendReadOnActionAndReadUntilHere() {
+	auto settings = Settings();
+	auto policy = GhostModePolicy(settings, 1001);
+
+	const auto peerA = uint64(0x0000'0000'0000'5001ULL);
+	const auto peerB = uint64(0x0002'0000'0000'5002ULL);
+	const auto peerAlwaysSend = uint64(0x0000'0000'0000'5003ULL);
+
+	const auto defaultOn = policy.sendReadOnAction();
+	const auto noTriggerWhenGhostOff = !policy.triggerReadOnAction(peerA)
+		&& !policy.hasReadOnce(peerA);
+	const auto readUntilHiddenWhenOff = !policy.canShowReadUntilHere(peerA);
+
+	policy.setToggle(GhostToggle::SuppressReadMessages, true);
+	const auto readUntilVisibleWhenOn = policy.canShowReadUntilHere(peerA);
+
+	const auto triggeredHistory = policy.triggerReadOnAction(peerA)
+		&& policy.hasReadOnce(peerA);
+	const auto historyConsumedOnce = !policy.shouldSuppressReadHistory(peerA, true)
+		&& !policy.hasReadOnce(peerA)
+		&& policy.shouldSuppressReadHistory(peerA, true);
+
+	const auto triggeredDiscussion = policy.triggerReadOnAction(peerB)
+		&& !policy.shouldSuppressReadDiscussion(peerB, true)
+		&& policy.shouldSuppressReadDiscussion(peerB, true);
+
+	const auto triggeredSublist = policy.triggerReadOnAction(peerB)
+		&& !policy.shouldSuppressReadSavedSublist(peerB, true)
+		&& policy.shouldSuppressReadSavedSublist(peerB, true);
+
+	policy.setChatReadRule(peerAlwaysSend, ChatPrivacyRule::AlwaysSend);
+	const auto alwaysSendSkipsTokenAndHidesMenu = !policy.canShowReadUntilHere(
+			peerAlwaysSend)
+		&& !policy.triggerReadOnAction(peerAlwaysSend)
+		&& !policy.hasReadOnce(peerAlwaysSend);
+
+	policy.setSendReadOnAction(false);
+	const auto disabledBlocksTrigger = !policy.triggerReadOnAction(peerA)
+		&& !policy.hasReadOnce(peerA);
+
+	policy.allowReadOnce(peerA);
+	const auto explicitReadUntilStillWorks = !policy.shouldSuppressReadHistory(
+			peerA,
+			true)
+		&& policy.shouldSuppressReadHistory(peerA, true);
+
+	return FirstFailure({
+		ExpectTrue("sendReadOnAction defaults ON", defaultOn),
+		ExpectTrue("inactive Ghost Mode does not arm token", noTriggerWhenGhostOff),
+		ExpectTrue("Read Until Here hidden when read suppression off", readUntilHiddenWhenOff),
+		ExpectTrue("Read Until Here visible when read suppression on", readUntilVisibleWhenOn),
+		ExpectTrue("triggerReadOnAction arms one-shot token", triggeredHistory),
+		ExpectTrue("history passthrough consumes once", historyConsumedOnce),
+		ExpectTrue("discussion passthrough consumes once", triggeredDiscussion),
+		ExpectTrue("saved sublist passthrough consumes once", triggeredSublist),
+		ExpectTrue(
+			"AlwaysSend peer hides Read Until Here and leaves no stale token",
+			alwaysSendSkipsTokenAndHidesMenu),
+		ExpectTrue(
+			"sendReadOnAction OFF prevents action passthrough",
+			disabledBlocksTrigger),
+		ExpectTrue(
+			"explicit Read Until Here passthrough still works when sendReadOnAction OFF",
+			explicitReadUntilStillWorks),
+	});
+}
+
+[[nodiscard]] QString CheckPerChatPrecedenceAndEncryptedPersistence() {
+	auto tempDir = QTemporaryDir();
+	if (!tempDir.isValid()) {
+		return u"failed to create temp dir"_q;
+	}
+	const auto jsonPath = tempDir.filePath(u"wiredgram_settings.json"_q);
+	const auto dbPath = tempDir.filePath(u"user_data/wiredgram.db"_q);
+	const auto cipher = MakeTestCipher("per-chat-privacy-key-9876543210"_q);
+
+	const auto peerHide = uint64(0x0000'0000'0000'7771ULL);
+	const auto peerSend = uint64(0x0000'0000'0000'7772ULL);
+
+	auto settings = Settings(jsonPath, 0);
+	{
+		auto db = LocalDatabase();
+		if (const auto s = db.open(dbPath, cipher); !s) {
+			return u"db open failed: "_q + s.message;
+		}
+		auto policy = GhostModePolicy(settings, 1001, &db);
+		auto lifetime = rpl::lifetime();
+		auto changedPeers = std::vector<uint64>();
+		policy.chatPrivacyOverridesChanges() | rpl::on_next([&](uint64 id) {
+			changedPeers.push_back(id);
+		}, lifetime);
+
+		policy.setChatPrivacyOverrides(
+			peerHide,
+			ChatPrivacyOverrides{ .keepDeletedLocally = true },
+			1700001000);
+		const auto s1 = policy.setChatReadRule(
+			peerHide,
+			ChatPrivacyRule::AlwaysHide,
+			1700001001);
+		const auto s2 = policy.setChatTypingRule(
+			peerHide,
+			ChatPrivacyRule::AlwaysHide,
+			1700001002);
+		const auto keptDeletedFlag = policy.chatPrivacyOverrides(
+			peerHide).keepDeletedLocally;
+
+		const auto hideOverridesGlobalOff = policy.shouldSuppressReadHistory(
+				peerHide)
+			&& policy.shouldSuppressTyping(peerHide)
+			&& policy.canShowReadUntilHere(peerHide);
+
+		policy.setScope(GhostScope::PerAccount);
+		policy.setMasterEnabled(true);
+		const auto s3 = policy.setChatReadRule(
+			peerSend,
+			ChatPrivacyRule::AlwaysSend,
+			1700001003);
+		const auto s4 = policy.setChatTypingRule(
+			peerSend,
+			ChatPrivacyRule::AlwaysSend,
+			1700001004);
+		const auto sendOverridesPerAccountOn = !policy.shouldSuppressReadHistory(
+				peerSend)
+			&& !policy.shouldSuppressTyping(peerSend)
+			&& !policy.canShowReadUntilHere(peerSend);
+
+		const auto savedJson = settings.save();
+		db.close();
+
+		if (!s1 || !s2 || !s3 || !s4 || !savedJson
+			|| !keptDeletedFlag
+			|| !hideOverridesGlobalOff
+			|| !sendOverridesPerAccountOn
+			|| changedPeers.size() < 4) {
+			return u"per-chat precedence or save check failed"_q;
+		}
+	}
+
+	auto dbBytes = QByteArray();
+	auto jsonBytes = QByteArray();
+	auto readError = QString();
+	if (!WiredGram::ReadFileBytes(dbPath, dbBytes, &readError)
+		|| !WiredGram::ReadFileBytes(jsonPath, jsonBytes, &readError)) {
+		return u"failed reading persisted files: "_q + readError;
+	}
+	const auto dbHasNoPlaintextRules = !dbBytes.contains("AlwaysHide")
+		&& !dbBytes.contains("keepDeletedLocally")
+		&& !dbBytes.contains("\"hide\"")
+		&& !dbBytes.contains("\"send\"");
+	const auto jsonHasNoPeerRules = !jsonBytes.contains("7771")
+		&& !jsonBytes.contains("7772")
+		&& !jsonBytes.contains("keepDeletedLocally");
+
+	auto reloadedSettings = Settings(jsonPath, 0);
+	const auto loaded = reloadedSettings.load();
+	auto db = LocalDatabase();
+	if (const auto s = db.open(dbPath, cipher); !s) {
+		return u"db reopen failed: "_q + s.message;
+	}
+	auto restarted = GhostModePolicy(reloadedSettings, 1001, &db);
+	const auto reloadedHide = restarted.chatPrivacyOverrides(peerHide);
+	const auto reloadedSend = restarted.chatPrivacyOverrides(peerSend);
+
+	return FirstFailure({
+		ExpectTrue("SQLite file has no plaintext privacy rules", dbHasNoPlaintextRules),
+		ExpectTrue("JSON settings file stores no peer IDs or per-chat rules", jsonHasNoPeerRules),
+		ExpectTrue("JSON settings reloaded cleanly", loaded.ok()),
+		ExpectTrue(
+			"AlwaysHide + keepDeletedLocally survived restart",
+			reloadedHide.read == ChatPrivacyRule::AlwaysHide
+				&& reloadedHide.typing == ChatPrivacyRule::AlwaysHide
+				&& reloadedHide.keepDeletedLocally),
+		ExpectTrue(
+			"AlwaysSend survived restart",
+			reloadedSend.read == ChatPrivacyRule::AlwaysSend
+				&& reloadedSend.typing == ChatPrivacyRule::AlwaysSend),
+	});
+}
+
+[[nodiscard]] QString CheckGhostSchedulingDelayAndExclusions() {
+	auto settings = Settings();
+	auto policy = GhostModePolicy(settings, 1001);
+	const auto nowUnix = int64(1700000000);
+
+	const auto defaultOff = !policy.ghostScheduling();
+	const auto skippedWhenDisabled = !policy.evaluateGhostSchedule(
+		nowUnix,
+		GhostScheduleContext{},
+		0).apply;
+
+	policy.setGhostScheduling(true);
+	const auto skippedWhenGhostInactive = !policy.evaluateGhostSchedule(
+		nowUnix,
+		GhostScheduleContext{},
+		0).apply;
+
+	policy.setToggle(GhostToggle::SuppressOnlineStatus, true);
+
+	auto normalRangeOk = true;
+	auto proxyRangeOk = true;
+	for (auto r = uint32(0); r < 8; ++r) {
+		const auto normal = policy.evaluateGhostSchedule(
+			nowUnix,
+			GhostScheduleContext{ .usingProxy = false },
+			r);
+		const auto expectedNormal = 12 + int(r);
+		if (!normal.apply
+			|| normal.delaySeconds != expectedNormal
+			|| normal.scheduledDate != nowUnix + expectedNormal) {
+			normalRangeOk = false;
+		}
+		const auto proxied = policy.evaluateGhostSchedule(
+			nowUnix,
+			GhostScheduleContext{ .usingProxy = true },
+			r);
+		const auto expectedProxy = GhostModePolicy::ComputeGhostScheduleDelaySeconds(
+			r,
+			true);
+		if (!proxied.apply
+			|| proxied.delaySeconds != expectedProxy
+			|| proxied.delaySeconds < 14
+			|| proxied.delaySeconds > 23
+			|| proxied.scheduledDate != nowUnix + expectedProxy) {
+			proxyRangeOk = false;
+		}
+	}
+
+	const auto skipsWelcome = !policy.evaluateGhostSchedule(
+		nowUnix,
+		GhostScheduleContext{ .isWelcomeTemplate = true },
+		3).apply;
+	const auto skipsEphemeral = !policy.evaluateGhostSchedule(
+		nowUnix,
+		GhostScheduleContext{ .isEphemeralCommand = true },
+		3).apply;
+	const auto skipsAlreadyScheduled = !policy.evaluateGhostSchedule(
+		nowUnix,
+		GhostScheduleContext{ .alreadyScheduled = true },
+		3).apply;
+	const auto skipsShortcut = !policy.evaluateGhostSchedule(
+		nowUnix,
+		GhostScheduleContext{ .isShortcutMessage = true },
+		3).apply;
+	const auto skipsReplaceMedia = !policy.evaluateGhostSchedule(
+		nowUnix,
+		GhostScheduleContext{ .isReplacingMedia = true },
+		3).apply;
+	const auto skipsTtl = !policy.evaluateGhostSchedule(
+		nowUnix,
+		GhostScheduleContext{ .hasTtlMedia = true },
+		3).apply;
+	const auto skipsPaid = !policy.evaluateGhostSchedule(
+		nowUnix,
+		GhostScheduleContext{ .isPaidMessage = true },
+		3).apply;
+	const auto skipsSuggested = !policy.evaluateGhostSchedule(
+		nowUnix,
+		GhostScheduleContext{ .isSuggestedPost = true },
+		3).apply;
+	const auto skipsCommandOnly = !policy.evaluateGhostSchedule(
+		nowUnix,
+		GhostScheduleContext{ .isCommandOnly = true },
+		3).apply;
+
+	return FirstFailure({
+		ExpectTrue("ghostScheduling defaults OFF", defaultOff),
+		ExpectTrue("skipped when ghostScheduling OFF", skippedWhenDisabled),
+		ExpectTrue("skipped when Ghost Mode inactive", skippedWhenGhostInactive),
+		ExpectTrue("normal delay spans exact 12-19s range", normalRangeOk),
+		ExpectTrue("proxy delay applies 1.2x scaling (14-23s)", proxyRangeOk),
+		ExpectTrue("skips welcome templates", skipsWelcome),
+		ExpectTrue("skips ephemeral commands", skipsEphemeral),
+		ExpectTrue("skips already-scheduled messages", skipsAlreadyScheduled),
+		ExpectTrue("skips shortcut messages", skipsShortcut),
+		ExpectTrue("skips media edits", skipsReplaceMedia),
+		ExpectTrue("skips TTL media", skipsTtl),
+		ExpectTrue("skips paid messages", skipsPaid),
+		ExpectTrue("skips suggested posts", skipsSuggested),
+		ExpectTrue("skips command-only bot starts", skipsCommandOnly),
+	});
+}
+
+[[nodiscard]] QString CheckSendWithoutSoundModesAndOverrides() {
+	auto tempDir = QTemporaryDir();
+	if (!tempDir.isValid()) {
+		return u"failed to create temp dir"_q;
+	}
+	const auto jsonPath = tempDir.filePath(u"wiredgram_settings.json"_q);
+	auto settings = Settings(jsonPath, 0);
+	auto policy = GhostModePolicy(settings, 1001);
+
+	const auto defaultNever = (policy.sendWithoutSound() == SendSilentMode::Never)
+		&& !policy.shouldSendSilentByDefault(false)
+		&& !policy.effectiveSendSilent(std::nullopt, false)
+		&& policy.effectiveSendSilent(true, false);
+
+	policy.setSendWithoutSound(SendSilentMode::InGhostMode);
+	const auto inGhostOffIsNotSilent = !policy.shouldSendSilentByDefault(false)
+		&& !policy.effectiveSendSilent(std::nullopt, false);
+
+	policy.setToggle(GhostToggle::SuppressTyping, true);
+	const auto inGhostOnIsSilent = policy.shouldSendSilentByDefault(false)
+		&& policy.effectiveSendSilent(std::nullopt, false)
+		&& !policy.effectiveSendSilent(false, false);
+
+	policy.setMasterEnabled(false);
+	policy.setSendWithoutSound(SendSilentMode::Always);
+	const auto alwaysIsSilentEvenWhenGhostOff = policy.shouldSendSilentByDefault(false)
+		&& policy.effectiveSendSilent(std::nullopt, false)
+		&& !policy.effectiveSendSilent(false, false);
+
+	const auto globalFallbackHonored = policy.setSendWithoutSound(
+			SendSilentMode::Never)
+		&& policy.shouldSendSilentByDefault(true)
+		&& !policy.effectiveSendSilent(false, true);
+
+	policy.setSendWithoutSound(SendSilentMode::InGhostMode);
+	const auto saved = settings.save();
+	auto reloaded = Settings(jsonPath, 0);
+	const auto loaded = reloaded.load();
+	auto reloadedPolicy = GhostModePolicy(reloaded, 1001);
+
+	return FirstFailure({
+		ExpectTrue("default mode is Never", defaultNever),
+		ExpectTrue("InGhostMode is not silent while Ghost Mode off", inGhostOffIsNotSilent),
+		ExpectTrue(
+			"InGhostMode sends silently when active and respects explicit Send with Sound",
+			inGhostOnIsSilent),
+		ExpectTrue(
+			"Always sends silently even when Ghost Mode off and respects Send with Sound",
+			alwaysIsSilentEvenWhenGhostOff),
+		ExpectTrue("upstream sendSilentByDefault still honored", globalFallbackHonored),
+		ExpectTrue("settings saved and reloaded", saved && loaded.ok()),
+		ExpectTrue(
+			"SendSilentMode persists across reload",
+			reloadedPolicy.sendWithoutSound() == SendSilentMode::InGhostMode),
+	});
+}
+
+[[nodiscard]] QString CheckStoryViewPromptStateMachineAndQuickControls() {
+	auto settings = Settings();
+	auto policy = GhostModePolicy(settings, 1001);
+
+	auto lifetime = rpl::lifetime();
+	auto headerEvents = std::vector<bool>();
+	auto drawerEvents = std::vector<bool>();
+	policy.headerIndicatorVisibleValue() | rpl::on_next([&](bool v) {
+		headerEvents.push_back(v);
+	}, lifetime);
+	policy.drawerReadButtonsVisibleValue() | rpl::on_next([&](bool v) {
+		drawerEvents.push_back(v);
+	}, lifetime);
+
+	const auto freshControlsOk = !policy.confirmStoryView()
+		&& policy.showHeaderIndicator()
+		&& !policy.shouldShowHeaderIndicator()
+		&& !policy.showDrawerReadButtons()
+		&& (policy.evaluateStoryOpen(false) == StoryOpenAction::OpenDirectly);
+
+	policy.setConfirmStoryView(true);
+	const auto selfStorySkipsPrompt = (policy.evaluateStoryOpen(true)
+		== StoryOpenAction::OpenDirectly);
+	const auto otherStoryPromptsWhenOff = (policy.evaluateStoryOpen(false)
+		== StoryOpenAction::PromptConfirm);
+
+	const auto cancelDoesNotOpenOrChange = !policy.applyStoryPromptChoice(
+			StoryPromptChoice::Cancel)
+		&& !policy.isActive()
+		&& !policy.hasTemporaryStoryGhost();
+
+	const auto openNormallyLeavesOff = policy.applyStoryPromptChoice(
+			StoryPromptChoice::OpenNormally)
+		&& !policy.isActive()
+		&& !policy.hasTemporaryStoryGhost();
+
+	// Lock story suppression OFF to ensure temporary story ghost still protects story views
+	// and restores the exact prior state (including lock flags) on close.
+	policy.setLocked(GhostToggle::SuppressReadStories, true);
+	policy.setLocked(GhostToggle::ForceOffline, true);
+	const auto priorState = policy.state();
+
+	const auto enabledTemporarily = policy.applyStoryPromptChoice(
+			StoryPromptChoice::EnableGhostTemporarily)
+		&& policy.isActive()
+		&& policy.shouldSuppressStoryRead()
+		&& policy.shouldSuppressStoryViewIncrement()
+		&& !policy.toggle(GhostToggle::ForceOffline)
+		&& policy.hasTemporaryStoryGhost()
+		&& policy.shouldShowHeaderIndicator()
+		&& (policy.evaluateStoryOpen(false) == StoryOpenAction::OpenDirectly);
+
+	const auto restoredOnClose = policy.onStoryViewerClosed()
+		&& !policy.hasTemporaryStoryGhost()
+		&& (policy.state() == priorState)
+		&& !policy.isActive()
+		&& !policy.shouldShowHeaderIndicator();
+
+	const auto secondCloseIsNoop = !policy.onStoryViewerClosed();
+
+	// Partial prior state (only typing ON, story suppression OFF) restores back to partial state.
+	policy.setLocked(GhostToggle::SuppressReadStories, false);
+	policy.setToggle(GhostToggle::SuppressTyping, true);
+	const auto partialPrior = policy.state();
+	const auto partialPrompts = (policy.evaluateStoryOpen(false)
+		== StoryOpenAction::PromptConfirm);
+	const auto partialTempEnable = policy.applyStoryPromptChoice(
+			StoryPromptChoice::EnableGhostTemporarily)
+		&& policy.shouldSuppressStoryRead();
+	const auto partialRestored = policy.onStoryViewerClosed()
+		&& (policy.state() == partialPrior)
+		&& policy.toggle(GhostToggle::SuppressTyping)
+		&& !policy.shouldSuppressStoryRead();
+
+	// Header indicator toggle & drawer LRead/SRead toggle reactivity.
+	policy.setShowHeaderIndicator(false);
+	const auto indicatorHiddenWhenDisabled = policy.isActive()
+		&& !policy.shouldShowHeaderIndicator();
+	policy.setShowDrawerReadButtons(true);
+	const auto drawerVisibleAfterEnable = policy.showDrawerReadButtons();
+
+	return FirstFailure({
+		ExpectTrue("fresh quick-control and story-prompt defaults", freshControlsOk),
+		ExpectTrue("own story opens directly without prompt", selfStorySkipsPrompt),
+		ExpectTrue("other story prompts when opt-in ON and Ghost OFF", otherStoryPromptsWhenOff),
+		ExpectTrue("Cancel aborts open without changing state", cancelDoesNotOpenOrChange),
+		ExpectTrue("OpenNormally opens without enabling Ghost Mode", openNormallyLeavesOff),
+		ExpectTrue(
+			"EnableGhostTemporarily suppresses stories even when locked and shows indicator",
+			enabledTemporarily),
+		ExpectTrue("closing story viewer restores exact prior state", restoredOnClose),
+		ExpectTrue("second onStoryViewerClosed is safe no-op", secondCloseIsNoop),
+		ExpectTrue("partial Ghost Mode without story suppression prompts", partialPrompts),
+		ExpectTrue("partial Ghost Mode temporarily suppresses stories", partialTempEnable),
+		ExpectTrue("partial Ghost Mode restores cleanly on close", partialRestored),
+		ExpectTrue(
+			"disabling header indicator hides it while Ghost Mode stays active",
+			indicatorHiddenWhenDisabled),
+		ExpectTrue("enabling drawer read buttons updates reactively", drawerVisibleAfterEnable),
+		ExpectTrue(
+			"headerIndicatorVisibleValue emitted false -> true -> false -> true -> false",
+			headerEvents == std::vector<bool>({ false, true, false, true, false })),
+		ExpectTrue(
+			"drawerReadButtonsVisibleValue emitted false -> true",
+			drawerEvents == std::vector<bool>({ false, true })),
+	});
+}
+
 } // namespace
 
 int main() {
@@ -812,6 +1265,26 @@ int main() {
 		Check{
 			"force_offline_debounce_reconciliation_and_polling_cadence",
 			CheckForceOfflineDebounceReconciliationAndPollingCadence,
+		},
+		Check{
+			"send_read_on_action_and_read_until_here",
+			CheckSendReadOnActionAndReadUntilHere,
+		},
+		Check{
+			"per_chat_precedence_and_encrypted_persistence",
+			CheckPerChatPrecedenceAndEncryptedPersistence,
+		},
+		Check{
+			"ghost_scheduling_delay_and_exclusions",
+			CheckGhostSchedulingDelayAndExclusions,
+		},
+		Check{
+			"send_without_sound_modes_and_overrides",
+			CheckSendWithoutSoundModesAndOverrides,
+		},
+		Check{
+			"story_view_prompt_state_machine_and_quick_controls",
+			CheckStoryViewPromptStateMachineAndQuickControls,
 		},
 	});
 }

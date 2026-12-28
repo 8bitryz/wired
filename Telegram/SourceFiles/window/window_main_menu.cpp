@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_changes.h"
 #include "data/data_folder.h"
 #include "data/data_group_call.h"
+#include "data/data_histories.h"
 #include "data/data_session.h"
 #include "data/data_stories.h"
 #include "data/data_user.h"
@@ -68,6 +69,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_main_menu_helpers.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_chat.h" // popupMenuExpandedSeparator
 #include "styles/style_menu_icons.h"
@@ -854,6 +856,44 @@ void MainMenu::setupMenu() {
 			_nightThemeSwitches.fire_copy(*darkMode);
 		}
 	}, _nightThemeToggle->lifetime());
+
+	auto &ghost = controller->session().wiredgramGhost();
+	_ghostModeToggle = addAction(
+		tr::lng_menu_wiredgram_ghost_mode(),
+		{ &st::menuIconStealth }
+	)->toggleOn(ghost.activeValue());
+	_ghostModeToggle->toggledChanges(
+	) | rpl::filter([=](bool enabled) {
+		return enabled != controller->session().wiredgramGhost().isActive();
+	}) | rpl::on_next([=](bool enabled) {
+		controller->session().wiredgramGhost().setMasterEnabled(enabled);
+	}, _ghostModeToggle->lifetime());
+
+	const auto readButtonsWrap = _menu->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+			_menu,
+			object_ptr<Ui::VerticalLayout>(_menu)));
+	const auto readButtons = readButtonsWrap->entity();
+	AddButtonWithIcon(
+		readButtons,
+		tr::lng_menu_wiredgram_lread(),
+		st::mainMenuButton,
+		{ &st::menuIconMarkRead }
+	)->setClickedCallback([=] {
+		controller->session().data().histories().markAllChatsReadLocally();
+		closeLayer();
+	});
+	AddButtonWithIcon(
+		readButtons,
+		tr::lng_menu_wiredgram_sread(),
+		st::mainMenuButton,
+		{ &st::menuIconMarkRead }
+	)->setClickedCallback([=] {
+		controller->session().data().histories().markAllChatsReadOnServer();
+		closeLayer();
+	});
+	readButtonsWrap->toggleOn(ghost.drawerReadButtonsVisibleValue());
+	readButtonsWrap->finishAnimating();
 }
 
 void MainMenu::resizeEvent(QResizeEvent *e) {

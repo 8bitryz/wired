@@ -7,13 +7,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "tray.h"
 
+#include "base/weak_ptr.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "core/version.h"
 #include "lang/lang_keys.h"
+#include "main/main_account.h"
+#include "main/main_domain.h"
+#include "main/main_session.h"
 #include "platform/platform_notifications_manager.h"
 #include "platform/platform_specific.h"
 #include "tray_accounts_menu.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include <QtWidgets/QApplication>
 
@@ -64,6 +69,11 @@ void Tray::create() {
 		[=] { rebuildMenu(); },
 		_tray.lifetime());
 
+	Core::App().domain().activeValue(
+	) | rpl::skip(1) | rpl::on_next([=] {
+		rebuildMenu();
+	}, _tray.lifetime());
+
 	_tray.iconClicks(
 	) | rpl::on_next([=] {
 		const auto skipTrayClick = (_lastTrayClickTime > 0)
@@ -106,6 +116,33 @@ void Tray::rebuildMenu() {
 		_tray.addAction(
 			std::move(notificationsText),
 			[=] { toggleSoundNotifications(); });
+
+		const auto &domain = Core::App().domain();
+		const auto activeAccount = domain.started()
+			? &domain.active()
+			: nullptr;
+		if (activeAccount && activeAccount->sessionExists()) {
+			const auto session = &activeAccount->session();
+			const auto weakAccount = base::make_weak(activeAccount);
+			auto ghostText = rpl::combine(
+				session->wiredgramGhost().activeValue(),
+				_textUpdates.events_starting_with(rpl::empty)
+			) | rpl::map([](bool active, rpl::empty_value) {
+				return active
+					? tr::lng_tray_wiredgram_ghost_disable(tr::now)
+					: tr::lng_tray_wiredgram_ghost_enable(tr::now);
+			});
+			_tray.addAction(
+				std::move(ghostText),
+				[weakAccount] {
+					const auto account = weakAccount.get();
+					if (!account || !account->sessionExists()) {
+						return;
+					}
+					auto &ghost = account->session().wiredgramGhost();
+					ghost.setMasterEnabled(!ghost.isActive());
+				});
+		}
 	}
 
 	_tray.addAction(tr::lng_quit_from_tray(), [] { Core::Quit(); });

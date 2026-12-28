@@ -133,6 +133,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_menu_icons.h"
@@ -3150,6 +3151,18 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				tr::lng_stats_title(tr::now),
 				std::move(callback),
 				&st::menuIconStats);
+		}
+		if (IsServerMsgId(item->id)
+			&& session->wiredgramGhost().canShowReadUntilHere(
+				item->history()->peer->id.value)) {
+			_menu->addAction(
+				tr::lng_context_wiredgram_read_until_here(tr::now),
+				[=] {
+					if (const auto target = session->data().message(itemId)) {
+						session->data().histories().readUntilHere(target);
+					}
+				},
+				&st::menuIconMarkRead);
 		}
 	};
 	const auto addPhotoActions = [&](not_null<PhotoData*> photo, HistoryItem *item) {

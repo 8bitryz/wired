@@ -1489,6 +1489,10 @@ void Reactions::send(not_null<HistoryItem*> item, bool addToRecent) {
 		i = _sentRequests.emplace(id).first;
 	}
 	const auto chosen = item->chosenReactions();
+	_owner->histories().readInboxOnGhostAction(
+		item->history(),
+		item->topicRootId(),
+		item->sublistPeerId());
 	using Flag = MTPmessages_SendReaction::Flag;
 	const auto flags = (chosen.empty() ? Flag(0) : Flag::f_reaction)
 		| (addToRecent ? Flag::f_add_to_recent : Flag(0));
@@ -1855,6 +1859,10 @@ void Reactions::sendPaidRequest(
 	}
 
 	const auto id = item->fullId();
+	_owner->histories().readInboxOnGhostAction(
+		item->history(),
+		item->topicRootId(),
+		item->sublistPeerId());
 	const auto randomId = base::unixtime::mtproto_msg_id();
 	auto &api = _owner->session().api();
 	using Flag = MTPmessages_SendPaidReaction::Flag;

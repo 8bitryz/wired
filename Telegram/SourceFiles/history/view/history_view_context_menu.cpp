@@ -44,6 +44,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_file_click_handler.h"
 #include "data/data_forum_topic.h"
 #include "data/data_groups.h"
+#include "data/data_histories.h"
 #include "data/data_media_types.h"
 #include "data/data_message_reactions.h"
 #include "data/data_photo.h"
@@ -113,6 +114,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/rect.h"
 #include "ui/ui_utility.h"
 #include "window/window_controller.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 #include "window/window_peer_menu.h"
 #include "window/window_peer_menu_contact.h"
 #include "window/window_session_controller.h"
@@ -1393,10 +1395,39 @@ void AddTopMessageActions(
 	AddViewStatisticsAction(menu, request, list);
 }
 
+void AddReadUntilHereAction(
+		not_null<Ui::PopupMenu*> menu,
+		const ContextMenuRequest &request,
+		not_null<ListWidget*> list) {
+	const auto context = list->elementContext();
+	const auto item = request.item;
+	if (!item
+		|| !request.selectedItems.empty()
+		|| !item->isRegular()
+		|| !IsServerMsgId(item->id)
+		|| (context != Context::History
+			&& context != Context::Replies
+			&& context != Context::Monoforum)) {
+		return;
+	}
+	const auto session = &item->history()->session();
+	if (!session->wiredgramGhost().canShowReadUntilHere(
+			item->history()->peer->id.value)) {
+		return;
+	}
+	const auto itemId = item->fullId();
+	menu->addAction(tr::lng_context_wiredgram_read_until_here(tr::now), [=] {
+		if (const auto target = session->data().message(itemId)) {
+			session->data().histories().readUntilHere(target);
+		}
+	}, &st::menuIconMarkRead);
+}
+
 void AddMessageActions(
 		not_null<Ui::PopupMenu*> menu,
 		const ContextMenuRequest &request,
 		not_null<ListWidget*> list) {
+	AddReadUntilHereAction(menu, request, list);
 	AddPostLinkAction(menu, request, list);
 	AddForwardAction(menu, request, list);
 	AddOfferAction(menu, request, list);

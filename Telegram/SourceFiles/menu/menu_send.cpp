@@ -15,6 +15,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "calls/group/calls_group_stars_box.h"
 #include "chat_helpers/compose/compose_show.h"
 #include "chat_helpers/stickers_emoji_pack.h"
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "core/shortcuts.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
@@ -52,6 +54,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/ui_utility.h"
 #include "window/themes/window_theme.h"
 #include "window/section_widget.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
@@ -727,7 +730,7 @@ void AddAlternateSendAction(
 	const auto silent = defaults.sendSilent();
 	menu->addAction(
 		silent
-			? tr::lng_shortcuts_just_send(tr::now)
+			? tr::lng_send_with_sound(tr::now)
 			: tr::lng_send_silent_message(tr::now),
 		[=] { send({ .silent = !silent }); },
 		silent ? &icons.menuSend : &icons.menuMute);
@@ -808,10 +811,17 @@ FillMenuResult FillSendMenu(
 		: st::defaultComposeIcons;
 
 	if (sending && type != Type::Reminder) {
+		const auto effectiveSilentByDefault = details.silentByDefault.has_value()
+			? details.silentByDefault
+			: maybeShow
+			? std::optional<bool>(
+				maybeShow->session().wiredgramGhost().shouldSendSilentByDefault(
+					Core::App().settings().sendSilentByDefault()))
+			: std::nullopt;
 		AddAlternateSendAction(
 			menu,
 			icons,
-			details.silentByDefault,
+			effectiveSilentByDefault,
 			[=](Api::SendOptions options) { action({ options }, details); });
 	}
 	if (sending && type != Type::SilentOnly) {

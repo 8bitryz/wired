@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_settings.h"
 #include "styles/style_widgets.h"
 
+#include <rpl/distinct_until_changed.h>
 #include <rpl/filter.h>
 #include <rpl/map.h>
 
@@ -238,6 +239,186 @@ void BuildGhostModeSection(SectionBuilder &builder) {
 
 	builder.addSkip();
 	builder.addDividerText(tr::lng_settings_wiredgram_ghost_locks_about());
+
+	builder.addSkip();
+	builder.addSubsectionTitle({
+		.id = u"wiredgram/privacy/ghost_mode/workflows"_q,
+		.title = tr::lng_settings_wiredgram_ghost_workflows(),
+		.keywords = {
+			u"ghost"_q,
+			u"read on action"_q,
+			u"schedule"_q,
+			u"story"_q,
+			u"silent"_q,
+		},
+	});
+
+	const auto addWorkflowToggle = [&](
+			QString id,
+			rpl::producer<QString> title,
+			rpl::producer<bool> value,
+			Fn<bool()> current,
+			Fn<void(bool)> apply,
+			QStringList keywords) {
+		const auto button = builder.addButton({
+			.id = std::move(id),
+			.title = std::move(title),
+			.st = &st::settingsButtonNoIcon,
+			.toggled = std::move(value),
+			.keywords = std::move(keywords),
+		});
+		if (button) {
+			button->toggledChanges(
+			) | rpl::filter([=](bool checked) {
+				return checked != current();
+			}) | rpl::on_next([=](bool checked) {
+				apply(checked);
+			}, button->lifetime());
+		}
+	};
+
+	addWorkflowToggle(
+		u"wiredgram/privacy/ghost_mode/read_on_action"_q,
+		tr::lng_settings_wiredgram_ghost_read_on_action(),
+		session->wiredgramGhost().workflowsValue(
+		) | rpl::map([](const WiredGram::GhostWorkflowConfig &c) {
+			return c.sendReadOnAction;
+		}) | rpl::distinct_until_changed(),
+		[=] { return session->wiredgramGhost().sendReadOnAction(); },
+		[=](bool checked) {
+			session->wiredgramGhost().setSendReadOnAction(checked);
+		},
+		{ u"ghost"_q, u"read"_q, u"action"_q, u"send"_q });
+
+	addWorkflowToggle(
+		u"wiredgram/privacy/ghost_mode/scheduling"_q,
+		tr::lng_settings_wiredgram_ghost_scheduling(),
+		session->wiredgramGhost().workflowsValue(
+		) | rpl::map([](const WiredGram::GhostWorkflowConfig &c) {
+			return c.ghostScheduling;
+		}) | rpl::distinct_until_changed(),
+		[=] { return session->wiredgramGhost().ghostScheduling(); },
+		[=](bool checked) {
+			session->wiredgramGhost().setGhostScheduling(checked);
+		},
+		{ u"ghost"_q, u"schedule"_q, u"delay"_q });
+
+	addWorkflowToggle(
+		u"wiredgram/privacy/ghost_mode/confirm_story"_q,
+		tr::lng_settings_wiredgram_ghost_confirm_story(),
+		session->wiredgramGhost().workflowsValue(
+		) | rpl::map([](const WiredGram::GhostWorkflowConfig &c) {
+			return c.confirmStoryView;
+		}) | rpl::distinct_until_changed(),
+		[=] { return session->wiredgramGhost().confirmStoryView(); },
+		[=](bool checked) {
+			session->wiredgramGhost().setConfirmStoryView(checked);
+		},
+		{ u"ghost"_q, u"story"_q, u"confirm"_q, u"prompt"_q });
+
+	builder.addSkip();
+	builder.addDividerText(tr::lng_settings_wiredgram_ghost_workflows_about());
+
+	builder.addSkip();
+	builder.addSubsectionTitle({
+		.id = u"wiredgram/privacy/ghost_mode/silent_send"_q,
+		.title = tr::lng_settings_wiredgram_ghost_silent_send(),
+		.keywords = { u"ghost"_q, u"silent"_q, u"sound"_q, u"mute"_q },
+	});
+	builder.addSkip(st::settingsSendTypeSkip);
+
+	builder.add([session](const WidgetContext &ctx) {
+		const auto container = ctx.container.get();
+		auto wrap = object_ptr<Ui::VerticalLayout>(container);
+		const auto inner = wrap.data();
+
+		using Mode = WiredGram::SendSilentMode;
+		const auto group = std::make_shared<Ui::RadioenumGroup<Mode>>(
+			session->wiredgramGhost().sendWithoutSound());
+
+		const auto addRadio = [&](Mode value, const QString &label) {
+			inner->add(
+				object_ptr<Ui::Radioenum<Mode>>(
+					inner,
+					group,
+					value,
+					label,
+					st::settingsSendType),
+				st::settingsSendTypePadding);
+		};
+		addRadio(
+			Mode::Never,
+			tr::lng_settings_wiredgram_ghost_silent_never(tr::now));
+		addRadio(
+			Mode::InGhostMode,
+			tr::lng_settings_wiredgram_ghost_silent_in_ghost(tr::now));
+		addRadio(
+			Mode::Always,
+			tr::lng_settings_wiredgram_ghost_silent_always(tr::now));
+
+		group->setChangedCallback([=](Mode value) {
+			session->wiredgramGhost().setSendWithoutSound(value);
+		});
+		session->wiredgramGhost().workflowsValue(
+		) | rpl::map([](const WiredGram::GhostWorkflowConfig &c) {
+			return c.sendWithoutSound;
+		}) | rpl::distinct_until_changed(
+		) | rpl::on_next([=](Mode value) {
+			group->setValue(value);
+		}, inner->lifetime());
+
+		return SectionBuilder::WidgetToAdd{ .widget = std::move(wrap) };
+	}, [] {
+		return SearchEntry{
+			.id = u"wiredgram/privacy/ghost_mode/silent_send_selector"_q,
+			.title = tr::lng_settings_wiredgram_ghost_silent_send(tr::now),
+			.keywords = { u"ghost"_q, u"silent"_q, u"sound"_q },
+		};
+	});
+
+	builder.addSkip();
+	builder.addDividerText(tr::lng_settings_wiredgram_ghost_silent_about());
+
+	builder.addSkip();
+	builder.addSubsectionTitle({
+		.id = u"wiredgram/privacy/ghost_mode/quick_controls"_q,
+		.title = tr::lng_settings_wiredgram_ghost_quick_controls(),
+		.keywords = {
+			u"ghost"_q,
+			u"indicator"_q,
+			u"header"_q,
+			u"drawer"_q,
+			u"lread"_q,
+			u"sread"_q,
+		},
+	});
+
+	addWorkflowToggle(
+		u"wiredgram/privacy/ghost_mode/header_indicator"_q,
+		tr::lng_settings_wiredgram_ghost_header_indicator(),
+		session->wiredgramGhost().workflowsValue(
+		) | rpl::map([](const WiredGram::GhostWorkflowConfig &c) {
+			return c.showHeaderIndicator;
+		}) | rpl::distinct_until_changed(),
+		[=] { return session->wiredgramGhost().showHeaderIndicator(); },
+		[=](bool checked) {
+			session->wiredgramGhost().setShowHeaderIndicator(checked);
+		},
+		{ u"ghost"_q, u"header"_q, u"indicator"_q });
+
+	addWorkflowToggle(
+		u"wiredgram/privacy/ghost_mode/drawer_read_buttons"_q,
+		tr::lng_settings_wiredgram_ghost_drawer_read_buttons(),
+		session->wiredgramGhost().drawerReadButtonsVisibleValue(),
+		[=] { return session->wiredgramGhost().showDrawerReadButtons(); },
+		[=](bool checked) {
+			session->wiredgramGhost().setShowDrawerReadButtons(checked);
+		},
+		{ u"ghost"_q, u"drawer"_q, u"lread"_q, u"sread"_q });
+
+	builder.addSkip();
+	builder.addDividerText(
+		tr::lng_settings_wiredgram_ghost_quick_controls_about());
 }
 
 void EditDeletedMark(

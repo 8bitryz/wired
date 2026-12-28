@@ -189,6 +189,7 @@ private:
 	base::Timer _readRequestTimer;
 	mtpRequestId _readRequestId = 0;
 	MsgId _sentReadTill = 0;
+	MsgId _explicitReadTillId = 0;
 
 	bool _restorePinnedWhenNonEmpty = false;
 

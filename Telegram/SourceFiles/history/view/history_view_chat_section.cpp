@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/message_field.h"
 #include "chat_helpers/tabbed_selector.h"
 #include "core/application.h"
+#include "core/core_settings.h"
 #include "core/click_handler_types.h"
 #include "core/mime_type.h"
 #include "core/shortcuts.h"
@@ -126,6 +127,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_boxes.h"
 #include "styles/style_chat.h"
@@ -784,7 +786,7 @@ ChatWidget::ChatWidget(
 					cancelledSuggest = cancelSuggestPost();
 				}
 			}
-			if (action.options.scheduled) {
+			if (action.options.scheduled && !action.options.ghostScheduled) {
 				if (_topic) {
 					crl::on_main(this, [=, t = _topic] {
 						controller->showSection(
@@ -3660,6 +3662,8 @@ SendMenu::Details ChatWidget::sendMenuDetails() const {
 			: _history)->peer->id.value,
 		.bareTopicRootId = _topic ? _topic->rootId().bare : 0,
 		.effectAllowed = _peer->isUser(),
+		.silentByDefault = session().wiredgramGhost().shouldSendSilentByDefault(
+			Core::App().settings().sendSilentByDefault()),
 	};
 }
 

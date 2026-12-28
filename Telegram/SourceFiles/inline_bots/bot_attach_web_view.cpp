@@ -41,6 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document_media.h"
 #include "data/data_emoji_statuses.h"
 #include "data/data_file_origin.h"
+#include "data/data_histories.h"
 #include "data/data_location.h"
 #include "data/data_peer_bot_command.h"
 #include "data/data_session.h"
@@ -1243,7 +1244,9 @@ void WebViewInstance::requestButton() {
 				: Flag(0))
 			| (action.replyTo ? Flag::f_reply_to : Flag(0))
 			| (action.options.sendAs ? Flag::f_send_as : Flag(0))
-			| (action.options.sendSilent() ? Flag::f_silent : Flag(0))),
+			| (ShouldSendSilent(action.history->peer, action.options)
+				? Flag::f_silent
+				: Flag(0))),
 		action.history->peer->input(),
 		_bot->inputUser(),
 		MTP_bytes(_button.url),
@@ -1625,7 +1628,9 @@ void WebViewInstance::started(uint64 queryId) {
 			MTP_flags(Flag(0)
 				| (action.replyTo ? Flag::f_reply_to : Flag(0))
 				| (action.options.sendAs ? Flag::f_send_as : Flag(0))
-				| (action.options.sendSilent() ? Flag::f_silent : Flag(0))),
+				| (ShouldSendSilent(action.history->peer, action.options)
+					? Flag::f_silent
+					: Flag(0))),
 			action.history->peer->input(),
 			_bot->inputUser(),
 			MTP_long(queryId),
@@ -2212,6 +2217,8 @@ void WebViewInstance::botRequestChat(
 				const auto buttonId = data.vbutton_id();
 				const auto sendPeers = [=](
 						std::vector<not_null<PeerData*>> peers) {
+					bot->owner().histories().readInboxOnGhostAction(
+						bot->owner().history(bot));
 					using Flag = MTPmessages_SendBotRequestedPeer::Flag;
 					bot->session().api().request(
 						MTPmessages_SendBotRequestedPeer(

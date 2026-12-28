@@ -24,10 +24,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_folder.h"
 #include "data/data_forum.h"
 #include "data/data_forum_topic.h"
+#include "data/data_replies_list.h"
 #include "data/data_saved_music.h"
 #include "data/data_saved_sublist.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
+#include "dialogs/dialogs_main_list.h"
 #include "history/view/history_view_element.h"
 #include "history/history.h"
 #include "history/history_item.h"
@@ -208,8 +210,13 @@ void Histories::readInbox(not_null<History*> history) {
 		}
 		DEBUG_LOG(("Reading: loaded at bottom, but requesting entry."));
 	}
+	const auto peerId = history->peer->id.value;
+	const auto readOnce = session().wiredgramGhost().consumeReadOnce(peerId);
 	requestDialogEntry(history, [=] {
 		Expects(history->lastServerMessageKnown());
+		if (readOnce) {
+			session().wiredgramGhost().allowReadOnce(peerId);
+		}
 
 		const auto last = history->lastServerMessage();
 		DEBUG_LOG(("Reading: got entry, reading till %1."
@@ -290,16 +297,31 @@ void Histories::readInboxTill(
 
 	Core::App().notifications().clearIncomingFromHistory(history);
 
-	const auto needsRequest = history->readInboxTillNeedsRequest(tillId);
+	auto &ghost = session().wiredgramGhost();
+	const auto peerId = history->peer->id.value;
+	const auto ghostPassthrough = IsServerMsgId(tillId)
+		&& ghost.hasReadOnce(peerId);
+	if (!IsServerMsgId(tillId) && ghost.hasReadOnce(peerId)) {
+		ghost.clearReadOnce(peerId);
+	}
+
+	const auto needsRequest = history->readInboxTillNeedsRequest(tillId)
+		|| ghostPassthrough;
 	if (!needsRequest && !force) {
 		DEBUG_LOG(("Reading: readInboxTill finish 1."));
 		return;
 	} else if (!history->trackUnreadMessages()) {
+		if (ghostPassthrough) {
+			ghost.clearReadOnce(peerId);
+		}
 		DEBUG_LOG(("Reading: readInboxTill finish 2."));
 		return;
 	}
 	const auto maybeState = lookup(history);
 	if (maybeState && maybeState->sentReadTill >= tillId) {
+		if (ghostPassthrough) {
+			ghost.clearReadOnce(peerId);
+		}
 		DEBUG_LOG(("Reading: readInboxTill finish 3 with %1."
 			).arg(maybeState->sentReadTill.bare));
 		return;
@@ -307,7 +329,7 @@ void Histories::readInboxTill(
 		DEBUG_LOG(("Reading: readInboxTill finish 4 with %1 and force %2."
 			).arg(maybeState->sentReadTill.bare
 			).arg(Logs::b(force)));
-		if (force) {
+		if (force || ghostPassthrough) {
 			sendPendingReadInbox(history);
 		}
 		return;
@@ -317,6 +339,7 @@ void Histories::readInboxTill(
 	}
 	const auto stillUnread = history->countStillUnreadLocal(tillId);
 	if (!force
+		&& !ghostPassthrough
 		&& stillUnread
 		&& history->unreadCountKnown()
 		&& *stillUnread == history->unreadCount()) {
@@ -327,7 +350,7 @@ void Histories::readInboxTill(
 	}
 	auto &state = maybeState ? *maybeState : _states[history];
 	state.willReadTill = tillId;
-	if (force || !stillUnread || !*stillUnread) {
+	if (force || ghostPassthrough || !stillUnread || !*stillUnread) {
 		DEBUG_LOG(("Reading: will read till %1 with still unread %2"
 			).arg(tillId.bare
 			).arg(stillUnread.value_or(-666)));
@@ -360,6 +383,162 @@ void Histories::readInboxOnNewMessage(not_null<HistoryItem*> item) {
 		readClientSideMessage(item);
 	} else {
 		readShownTill(item, item->id, true);
+	}
+}
+
+void Histories::readInboxOnGhostAction(
+		not_null<History*> history,
+		MsgId topicRootId,
+		PeerId monoforumPeerId) {
+	if (!session().wiredgramGhost().triggerReadOnAction(
+			history->peer->id.value)) {
+		return;
+	}
+	const auto topic = topicRootId
+		? history->peer->forumTopicFor(topicRootId)
+		: nullptr;
+	const auto sublist = monoforumPeerId
+		? history->peer->monoforumSublistFor(monoforumPeerId)
+		: nullptr;
+	if (topic) {
+		topic->readTillEnd();
+	} else if (sublist && sublist->parentChat()) {
+		sublist->readTillEnd();
+	} else {
+		readInbox(history);
+	}
+}
+
+void Histories::readUntilHere(not_null<HistoryItem*> item) {
+	if (!item->isRegular() || !IsServerMsgId(item->id)) {
+		return;
+	}
+	const auto history = item->history();
+	auto &ghost = session().wiredgramGhost();
+	const auto peerId = history->peer->id.value;
+	if (!ghost.canShowReadUntilHere(peerId)) {
+		return;
+	}
+	sendPendingReadInbox(history);
+	ghost.allowReadOnce(peerId);
+	if (const auto topic = item->topic()) {
+		topic->replies()->readTill(item);
+	} else if (const auto sublist = item->savedSublist()) {
+		if (sublist->parentChat()) {
+			sublist->readTill(item);
+		} else {
+			readInboxTill(history, item->id, true);
+		}
+	} else {
+		readInboxTill(history, item->id, true);
+	}
+}
+
+void Histories::markAllChatsReadLocally() {
+	auto &ghost = session().wiredgramGhost();
+	const auto now = base::unixtime::now();
+	const auto markHistory = [&](not_null<History*> history) {
+		const auto peerId = history->peer->id.value;
+		if (const auto forum = history->asForum()) {
+			forum->enumerateTopics([&](not_null<Data::ForumTopic*> topic) {
+				const auto last = topic->lastServerMessage();
+				const auto tillId = last ? last->id : MsgId(0);
+				if (IsServerMsgId(tillId)) {
+					ghost.recordReadWatermark(
+						peerId,
+						WiredGram::GhostModePolicy::TopicKey(
+							topic->rootId().bare),
+						tillId.bare,
+						now);
+					topic->replies()->setInboxReadTill(tillId, 0);
+				} else {
+					topic->replies()->setInboxReadTill(
+						topic->replies()->inboxReadTillId(),
+						0);
+				}
+				Core::App().notifications().clearIncomingFromTopic(topic);
+			});
+			history->updateChatListEntry();
+			return;
+		}
+		const auto last = history->lastServerMessage();
+		const auto tillId = last
+			? last->id
+			: history->loadedAtBottom()
+			? history->maxMsgId()
+			: MsgId(0);
+		if (IsServerMsgId(tillId)) {
+			ghost.recordReadWatermark(
+				peerId,
+				WiredGram::GhostModePolicy::kDialogTopicId,
+				tillId.bare,
+				now);
+			history->setInboxReadTill(tillId);
+		}
+		history->setUnreadCount(0);
+		history->setUnreadMark(false);
+		history->updateChatListEntry();
+		Core::App().notifications().clearIncomingFromHistory(history);
+	};
+	const auto markList = [&](not_null<Dialogs::MainList*> list) {
+		auto histories = std::vector<not_null<History*>>();
+		for (const auto &row : list->indexed()->all()) {
+			if (const auto history = row->history()) {
+				histories.push_back(history);
+			}
+		}
+		for (const auto &history : histories) {
+			if (history->chatListBadgesState().unread) {
+				markHistory(history);
+				if (const auto migrated = history->migrateSibling()) {
+					markHistory(migrated);
+				}
+			}
+		}
+	};
+	markList(_owner->chatsList());
+	if (const auto folder = _owner->folderLoaded(Data::Folder::kId)) {
+		markList(folder->chatsList());
+	}
+}
+
+void Histories::markAllChatsReadOnServer() {
+	auto &ghost = session().wiredgramGhost();
+	const auto markHistory = [&](not_null<History*> history) {
+		if (!history->chatListBadgesState().unread) {
+			return;
+		}
+		const auto peerId = history->peer->id.value;
+		if (const auto forum = history->asForum()) {
+			forum->enumerateTopics([&](not_null<Data::ForumTopic*> topic) {
+				if (topic->chatListBadgesState().unread) {
+					ghost.allowReadOnce(peerId);
+					topic->readTillEnd();
+				}
+			});
+			return;
+		}
+		ghost.allowReadOnce(peerId);
+		readInbox(history);
+		if (const auto migrated = history->migrateSibling()) {
+			ghost.allowReadOnce(migrated->peer->id.value);
+			readInbox(migrated);
+		}
+	};
+	const auto markList = [&](not_null<Dialogs::MainList*> list) {
+		auto histories = std::vector<not_null<History*>>();
+		for (const auto &row : list->indexed()->all()) {
+			if (const auto history = row->history()) {
+				histories.push_back(history);
+			}
+		}
+		for (const auto &history : histories) {
+			markHistory(history);
+		}
+	};
+	markList(_owner->chatsList());
+	if (const auto folder = _owner->folderLoaded(Data::Folder::kId)) {
+		markList(folder->chatsList());
 	}
 }
 
@@ -734,17 +913,24 @@ void Histories::sendReadRequests() {
 	}
 	const auto now = crl::now();
 	auto next = std::optional<crl::time>();
-	for (auto &[history, state] : _states) {
+	auto ready = std::vector<not_null<History*>>();
+	for (const auto &[history, state] : _states) {
 		if (!state.willReadTill) {
 			DEBUG_LOG(("Reading: skipping zero till."));
 			continue;
 		} else if (state.willReadWhen <= now) {
 			DEBUG_LOG(("Reading: sending with till %1."
 				).arg(state.willReadTill.bare));
-			sendReadRequest(history, state);
+			ready.push_back(history);
 		} else if (!next || *next > state.willReadWhen) {
 			DEBUG_LOG(("Reading: scheduling for later send."));
 			next = state.willReadWhen;
+		}
+	}
+	for (const auto history : ready) {
+		if (const auto state = lookup(history)
+			; state && state->willReadTill && state->willReadWhen <= now) {
+			sendReadRequest(history, *state);
 		}
 	}
 	if (next.has_value()) {

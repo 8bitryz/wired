@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 #include "window/main_window.h"
 #include "main/main_session.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 #include "history/admin_log/history_admin_log_inner.h"
 #include "history/view/history_view_list_widget.h"
 #include "history/history_inner_widget.h"
@@ -52,6 +53,8 @@ struct ComputedState {
 	bool newGroupDisabled = false;
 	bool newChannelDisabled = false;
 	bool showTelegramDisabled = false;
+	bool ghostModeDisabled = false;
+	bool ghostModeChecked = false;
 	Ui::MarkdownEnabledState markdown;
 
 	friend inline bool operator==(
@@ -105,6 +108,7 @@ private:
 	QAction *_about = nullptr;
 	QAction *_preferences = nullptr;
 	QAction *_logout = nullptr;
+	QAction *_ghostMode = nullptr;
 	QAction *_undo = nullptr;
 	QAction *_redo = nullptr;
 	QAction *_cut = nullptr;
@@ -135,6 +139,8 @@ private:
 
 	rpl::event_stream<Ui::MarkdownEnabledState> _markdownChanges;
 	rpl::lifetime _lifetime;
+	rpl::lifetime _ghostSessionLifetime;
+	Main::Session *_ghostSession = nullptr;
 	bool _languageBound = false;
 
 };
@@ -290,6 +296,9 @@ void Manager::retranslate() {
 	if (_clearFormat) {
 		_clearFormat->setText(tr::lng_menu_formatting_clear(tr::now));
 	}
+	if (_ghostMode) {
+		_ghostMode->setText(tr::lng_mac_menu_wiredgram_ghost_mode(tr::now));
+	}
 }
 
 void Manager::ensureLanguageBound() {
@@ -365,6 +374,27 @@ void Manager::recomputeState() {
 	const auto logged = (controller != nullptr);
 	const auto inactive = !logged || window->locked();
 	const auto support = logged && controller->session().supportMode();
+	const auto session = logged ? &controller->session() : nullptr;
+	if (_ghostSession != session) {
+		_ghostSessionLifetime.destroy();
+		_ghostSession = session;
+		if (_ghostSession) {
+			_ghostSession->wiredgramGhost().activeValue(
+			) | rpl::skip(1) | rpl::on_next([this] {
+				requestUpdate();
+			}, _ghostSessionLifetime);
+			_ghostSession->lifetime().add([this, session] {
+				if (_ghostSession == session) {
+					_ghostSession = nullptr;
+					_ghostSessionLifetime.destroy();
+					requestUpdate();
+				}
+			});
+		}
+	}
+	const auto ghostChecked = !inactive
+		&& session
+		&& session->wiredgramGhost().isActive();
 
 	auto next = ComputedState{
 		.logoutDisabled = !logged && !Core::App().passcodeLocked(),
@@ -380,6 +410,8 @@ void Manager::recomputeState() {
 		.newGroupDisabled = inactive || support,
 		.newChannelDisabled = inactive || support,
 		.showTelegramDisabled = widget->isActive(),
+		.ghostModeDisabled = inactive,
+		.ghostModeChecked = ghostChecked,
 		.markdown = markdownState,
 	};
 	if (_lastState && *_lastState == next) {
@@ -390,6 +422,12 @@ void Manager::recomputeState() {
 	_markdownChanges.fire_copy(markdownState);
 
 	ForceDisabled(_logout, next.logoutDisabled);
+	if (_ghostMode) {
+		ForceDisabled(_ghostMode, next.ghostModeDisabled);
+		if (_ghostMode->isChecked() != next.ghostModeChecked) {
+			_ghostMode->setChecked(next.ghostModeChecked);
+		}
+	}
 	ForceDisabled(_undo, next.undoDisabled);
 	ForceDisabled(_redo, next.redoDisabled);
 	ForceDisabled(_cut, next.cutDisabled);
@@ -449,6 +487,22 @@ void Manager::buildAppleMenu(QMenu *main) {
 }
 
 void Manager::buildFileMenu(QMenu *file) {
+	auto ghostCallback = [this] {
+		withActiveWindow([](not_null<Window::Controller*> window) {
+			const auto sc = window->sessionController();
+			if (!sc || window->locked()) {
+				return;
+			}
+			auto &ghost = sc->session().wiredgramGhost();
+			ghost.setMasterEnabled(!ghost.isActive());
+		});
+	};
+	_ghostMode = file->addAction(
+		u"Ghost Mode"_q,
+		_menuBar.get(),
+		std::move(ghostCallback));
+	_ghostMode->setCheckable(true);
+	file->addSeparator();
 	auto callback = [this] {
 		withActiveWindow([](not_null<Window::Controller*> window) {
 			window->showLogoutOptions();
@@ -699,12 +753,14 @@ void Manager::create() {
 
 void Manager::destroy() {
 	_scheduledUpdate.reset();
+	_ghostSessionLifetime.destroy();
+	_ghostSession = nullptr;
 	_lifetime.destroy();
 	[NSApp setWindowsMenu:nil];
 	_menuBar.reset();
 	_file = _edit = _window = nullptr;
 	_languageBound = false;
-	_about = _preferences = _logout = _undo = _redo = _cut = _copy
+	_about = _preferences = _logout = _ghostMode = _undo = _redo = _cut = _copy
 		= _paste = _delete = _selectAll = _contacts = _addContact
 		= _newGroup = _newChannel = _showTelegram = _fullScreen
 		= _emoji = _bold = _italic = _underline
