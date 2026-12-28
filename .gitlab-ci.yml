@@ -5,7 +5,10 @@ wiredgram-native-tests:
   stage: test
   image: debian:trixie
   variables:
-    GIT_SUBMODULE_STRATEGY: recursive
+    GIT_SUBMODULE_STRATEGY: normal
+    GIT_SUBMODULE_PATHS: >-
+      Telegram/ThirdParty/GSL Telegram/lib_base Telegram/lib_crl
+      Telegram/lib_rpl Telegram/lib_ui
     GIT_SUBMODULE_FORCE_HTTPS: "true"
     QT_QPA_PLATFORM: offscreen
   before_script:
