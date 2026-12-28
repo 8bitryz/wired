@@ -16,6 +16,12 @@ set(wiredgram_core_sources
     wiredgram/wiredgram_files.h
     wiredgram/wiredgram_ghost_mode.cpp
     wiredgram/wiredgram_ghost_mode.h
+    wiredgram/wiredgram_icon_pack_archive.cpp
+    wiredgram/wiredgram_icon_pack_archive.h
+    wiredgram/wiredgram_icon_pack_bridge.cpp
+    wiredgram/wiredgram_icon_pack_bridge.h
+    wiredgram/wiredgram_icon_pack_manager.cpp
+    wiredgram/wiredgram_icon_pack_manager.h
     wiredgram/wiredgram_local_database.cpp
     wiredgram/wiredgram_local_database.h
     wiredgram/wiredgram_material_you_palette.cpp
@@ -50,6 +56,7 @@ if (WIREDGRAM_STANDALONE_TESTS)
     PRIVATE
         tdesktop::wiredgram_sqlite
         tdesktop::lib_material_color_utilities
+        ZLIB::ZLIB
     )
 else()
     init_non_host_target(wiredgram_core)
@@ -96,5 +103,6 @@ else()
     PRIVATE
         tdesktop::wiredgram_sqlite
         tdesktop::lib_material_color_utilities
+        desktop-app::external_zlib
     )
 endif()

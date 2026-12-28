@@ -14,6 +14,7 @@ enable_testing()
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
 find_package(Qt6 QUIET COMPONENTS Svg)
+find_package(ZLIB REQUIRED)
 
 get_filename_component(telegram_loc "${CMAKE_CURRENT_SOURCE_DIR}/../../.." REALPATH)
 get_filename_component(src_loc "${telegram_loc}/SourceFiles" REALPATH)

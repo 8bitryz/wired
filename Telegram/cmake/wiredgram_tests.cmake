@@ -120,6 +120,17 @@ elseif (NOT DESKTOP_APP_USE_PACKAGED
     )
 endif()
 
+wiredgram_add_unit_test(test_wiredgram_icon_packs
+    SOURCES
+        wiredgram/tests/test_wiredgram_icon_packs.cpp
+    STANDALONE_LIBS
+        Qt6::Gui
+        ZLIB::ZLIB
+    FULL_LIBS
+        Qt6::Gui
+        desktop-app::external_zlib
+)
+
 wiredgram_add_unit_test(test_wiredgram_account_safety
     SOURCES
         wiredgram/tests/test_wiredgram_account_safety.cpp

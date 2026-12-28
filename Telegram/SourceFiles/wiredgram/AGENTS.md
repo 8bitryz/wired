@@ -5,8 +5,14 @@ UI-free core logic for **WiredGram** lives under `Telegram/SourceFiles/wiredgram
 ## Boundary Invariant
 
 - Code in `wiredgram_core` must stay free of UI widgets (`lib_ui`, `Qt::Widgets`), `Core::Application` singletons, and `Storage::Domain` / `Main::Session` dependencies so every module compiles and runs natively on headless Linux with C++20 and `Qt6::Core`.
-- Allowed core dependencies: C++20 STL, `Qt6::Core`, header-only `lib_rpl` (`rpl/*`), header-only `base/basic_types.h` / `base/assertion.h` / `base/optional.h` / `base/variant.h` / `base/flat_map.h`, `gsl`, and the vendored static SQLite target `tdesktop::wiredgram_sqlite` (`Telegram/cmake/wiredgram_sqlite.cmake`, built from `Telegram/ThirdParty/sqlite/`).
-- Modules that need extra libraries (such as `Qt6::Gui` for color math or `zlib`/`minizip` for `.icons` archives) keep their own small target or pass `EXTRA_LIBS` / `STANDALONE_LIBS` / `FULL_LIBS` when registering tests.
+- Allowed core dependencies: C++20 STL, `Qt6::Core`, header-only `lib_rpl` (`rpl/*`), header-only `base/basic_types.h` / `base/assertion.h` / `base/optional.h` / `base/variant.h` / `base/flat_map.h`, `gsl`, `zlib` (`ZLIB::ZLIB` in standalone tests, `desktop-app::external_zlib` in full builds), and the vendored static SQLite target `tdesktop::wiredgram_sqlite` (`Telegram/cmake/wiredgram_sqlite.cmake`, built from `Telegram/ThirdParty/sqlite/`).
+- Modules that need extra libraries (such as `Qt6::Gui` for image/color tests) keep their own small target or pass `EXTRA_LIBS` / `STANDALONE_LIBS` / `FULL_LIBS` when registering tests.
+
+## Icon Packs Engine
+
+- `wiredgram/wiredgram_icon_pack_bridge.{h,cpp}` holds desktop/Lottie key normalization and the embedded sorted Android-to-Desktop key bridge tables.
+- `wiredgram/wiredgram_icon_pack_archive.{h,cpp}` implements the in-memory `.icons` ZIP reader over `zlib`, archive/decompression/path-safety caps, `metadata.json` validation, built-in static/Lottie asset validation with silent per-asset skip, and single-pack resolution (`desktop` > slash-qualified `icons` > Android bridge).
+- `wiredgram/wiredgram_icon_pack_manager.{h,cpp}` manages bundled packs, atomic on-disk storage in `<workingDir>/tdata/wiredgram_icon_packs/`, top-wins stacking, in-place updates, `.icons` export, user-pack deletion, `WiredGram::Settings` (`Section::IconPacks`) persistence with startup missing-pack pruning, `rpl::producer<>` change notifications, and thread-safe resolver factories for `style::SetIconOverrideResolver` and UI `Lottie` overrides.
 
 ## Local Database
 
