@@ -76,6 +76,41 @@ wiredgram_add_unit_test(test_wiredgram_harness
         wiredgram/tests/test_wiredgram_harness.cpp
 )
 
+wiredgram_add_unit_test(test_wiredgram_icon_seam
+    SOURCES
+        wiredgram/tests/test_wiredgram_icon_seam.cpp
+    STANDALONE_LIBS
+        Qt6::Gui
+        Qt6::Widgets
+    FULL_LIBS
+        desktop-app::lib_ui
+)
+if (WIREDGRAM_STANDALONE_TESTS)
+    target_sources(test_wiredgram_icon_seam
+    PRIVATE
+        ${telegram_loc}/lib_base/base/algorithm.cpp
+        ${telegram_loc}/lib_ui/ui/style/style_core_icon_mask_ops.cpp
+        ${telegram_loc}/lib_ui/ui/style/style_core_icon.cpp
+        ${telegram_loc}/lib_ui/ui/style/style_core_color.cpp
+        ${telegram_loc}/lib_ui/ui/image/svg_safety.cpp
+        ${src_loc}/wiredgram/tests/wiredgram_icon_seam_host_support.cpp
+    )
+    target_precompile_headers(test_wiredgram_icon_seam
+    PRIVATE
+        ${src_loc}/wiredgram/tests/wiredgram_icon_seam_pch.h
+    )
+    target_include_directories(test_wiredgram_icon_seam SYSTEM
+    PRIVATE
+        ${telegram_loc}/lib_ui
+        ${telegram_loc}/lib_crl
+        ${src_loc}/wiredgram/tests/stubs
+    )
+    if (TARGET Qt6::Svg)
+        target_compile_definitions(test_wiredgram_icon_seam PRIVATE WIREDGRAM_HAS_QT_SVG=1)
+        target_link_libraries(test_wiredgram_icon_seam PRIVATE Qt6::Svg)
+    endif()
+endif()
+
 wiredgram_add_unit_test(test_wiredgram_account_safety
     SOURCES
         wiredgram/tests/test_wiredgram_account_safety.cpp

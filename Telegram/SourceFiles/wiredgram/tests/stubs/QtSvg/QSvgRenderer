@@ -1,0 +1,39 @@
+/*
+This file is part of Telegram Desktop,
+the official desktop application for the Telegram messaging service.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#pragma once
+
+#include <QtCore/QByteArray>
+#include <QtCore/QRectF>
+#include <QtCore/QSize>
+#include <QtGui/QColor>
+
+#include <vector>
+
+class QPainter;
+
+class QSvgRenderer {
+public:
+	explicit QSvgRenderer(const QByteArray &contents);
+
+	[[nodiscard]] bool isValid() const;
+	[[nodiscard]] QSize defaultSize() const;
+	[[nodiscard]] QRectF viewBoxF() const;
+	void render(QPainter *painter, const QRectF &bounds);
+
+private:
+	struct Shape {
+		QRectF rect;
+		QColor fill;
+	};
+
+	bool _valid = false;
+	QSize _defaultSize;
+	QRectF _viewBox;
+	std::vector<Shape> _shapes;
+
+};
