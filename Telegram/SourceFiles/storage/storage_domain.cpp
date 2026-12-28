@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/serialize_common.h"
 #include "storage/storage_account.h"
 #include "tgw/tgw_storage.h"
+#include "wiredgram/wiredgram_account_safety.h"
 #include "wiredgram/wiredgram_local_database.h"
 
 namespace Storage {
@@ -627,43 +628,43 @@ Domain::StartModernResult Domain::startModern(
 		return StartModernResult::Failed;
 	}
 	LOG(("App Info: reading encrypted info..."));
-	auto count = qint32();
-	info.stream >> count;
-	if (count <= 0 || count > Main::Domain::kPremiumMaxAccounts) {
-		LOG(("App Error: bad accounts count: %1").arg(count));
+	const auto parsed = WiredGram::ReadStoredAccountsInfo(
+		info.stream,
+		Main::Domain::kPremiumMaxAccounts);
+	if (parsed.status != WiredGram::StoredAccountsReadStatus::Ok) {
+		if (parsed.status == WiredGram::StoredAccountsReadStatus::InvalidCount) {
+			LOG(("App Error: bad accounts count: %1").arg(parsed.declaredCount));
+		} else {
+			LOG(("App Error: no accounts read."));
+		}
 		return StartModernResult::Failed;
 	}
 
 	_oldVersion = file.version;
 
-	auto tried = base::flat_set<int>();
 	auto sessions = base::flat_set<uint64>();
 	auto active = 0;
-	for (auto i = 0; i != count; ++i) {
-		auto index = qint32();
-		info.stream >> index;
-		if (index >= 0
-			&& index < Main::Domain::kPremiumMaxAccounts
-			&& tried.emplace(index).second) {
-			auto account = std::make_unique<Main::Account>(
-				_owner,
-				_dataName,
-				index);
-			auto config = account->prepareToStart(_localKey);
-			const auto sessionId = account->willHaveSessionUniqueId(
-				config.get());
-			if (!sessions.contains(sessionId)
-				&& (sessionId != 0 || (sessions.empty() && i + 1 == count))) {
-				if (sessions.empty()) {
-					active = index;
-				}
-				account->start(std::move(config));
-				_owner->accountAddedInStorage({
-					.index = index,
-					.account = std::move(account)
-				});
-				sessions.emplace(sessionId);
+	const auto validCount = int(parsed.slotIndices.size());
+	for (auto i = 0; i != validCount; ++i) {
+		const auto index = parsed.slotIndices[i];
+		auto account = std::make_unique<Main::Account>(
+			_owner,
+			_dataName,
+			index);
+		auto config = account->prepareToStart(_localKey);
+		const auto sessionId = account->willHaveSessionUniqueId(
+			config.get());
+		if (!sessions.contains(sessionId)
+			&& (sessionId != 0 || (sessions.empty() && i + 1 == validCount))) {
+			if (sessions.empty()) {
+				active = index;
 			}
+			account->start(std::move(config));
+			_owner->accountAddedInStorage({
+				.index = index,
+				.account = std::move(account)
+			});
+			sessions.emplace(sessionId);
 		}
 	}
 	if (sessions.empty()) {
@@ -671,8 +672,8 @@ Domain::StartModernResult Domain::startModern(
 		return StartModernResult::Failed;
 	}
 
-	if (!info.stream.atEnd()) {
-		info.stream >> active;
+	if (parsed.activeSlot.has_value()) {
+		active = *parsed.activeSlot;
 	}
 	_owner->activateFromStorage(active);
 
@@ -694,14 +695,18 @@ QByteArray Domain::prepareAccountsInfo() const {
 	Expects(_localKey != nullptr);
 
 	const auto &list = _owner->accounts();
-	auto keySize = sizeof(qint32) + sizeof(qint32) * list.size();
+	auto slotIndices = std::vector<int>();
+	slotIndices.reserve(list.size());
+	for (const auto &entry : list) {
+		slotIndices.push_back(entry.index);
+	}
+	const auto keySize = sizeof(qint32) * (list.size() + 2);
 
 	EncryptedDescriptor info(keySize);
-	info.stream << qint32(list.size());
-	for (const auto &[index, account] : list) {
-		info.stream << qint32(index);
-	}
-	info.stream << qint32(_owner->activeForStorage());
+	WiredGram::WriteStoredAccountsInfo(
+		info.stream,
+		slotIndices,
+		_owner->activeForStorage());
 	return PrepareEncrypted(info, _localKey);
 }
 

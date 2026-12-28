@@ -367,10 +367,16 @@ not_null<Main::Account*> Domain::add(MTP::Environment environment) {
 			? cloneConfig(Core::App().fallbackProductionConfig())
 			: std::make_unique<MTP::Config>(environment);
 	}();
-	auto index = 0;
-	while (ranges::contains(_accounts, index, &AccountWithIndex::index)) {
-		++index;
+	auto usedSlots = std::vector<int>();
+	usedSlots.reserve(_accounts.size());
+	for (const auto &entry : _accounts) {
+		usedSlots.push_back(entry.index);
 	}
+	const auto nextSlot = WiredGram::FindNextAvailableAccountSlot(
+		usedSlots,
+		kPremiumMaxAccounts);
+	Expects(nextSlot.has_value());
+	const auto index = *nextSlot;
 	_accounts.push_back(AccountWithIndex{
 		.index = index,
 		.account = std::make_unique<Account>(this, _dataName, index)
@@ -632,13 +638,7 @@ void Domain::scheduleWriteAccounts() {
 }
 
 int Domain::maxAccounts() const {
-	const auto premiumCount = ranges::count_if(accounts(), [](
-			const Main::Domain::AccountWithIndex &d) {
-		return d.account->sessionExists()
-			&& (d.account->session().premium()
-				|| d.account->session().isTestMode());
-	});
-	return std::min(int(premiumCount) + kMaxAccounts, kPremiumMaxAccounts);
+	return WiredGram::EffectiveMaxAccounts();
 }
 
 rpl::producer<int> Domain::maxAccountsChanges() const {

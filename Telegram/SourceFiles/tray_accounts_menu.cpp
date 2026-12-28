@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "ui/dynamic_thumbnails.h"
+#include "wiredgram/wiredgram_account_safety.h"
 
 #include "styles/style_window.h"
 
@@ -50,7 +51,7 @@ void Fill(Platform::Tray &tray) {
 			accounts.push_back(account);
 		}
 	}
-	if (accounts.size() <= 1) {
+	if (!WiredGram::TrayAccountsMenuItemCount(int(accounts.size()))) {
 		return;
 	}
 	tray.addSeparator();

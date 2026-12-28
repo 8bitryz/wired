@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/timer.h"
 #include "base/weak_ptr.h"
+#include "wiredgram/wiredgram_account_safety.h"
 
 namespace Storage {
 class Domain;
@@ -36,8 +37,8 @@ public:
 		std::unique_ptr<Account> account;
 	};
 
-	static constexpr auto kMaxAccounts = 3;
-	static constexpr auto kPremiumMaxAccounts = 6;
+	static constexpr auto kMaxAccounts = WiredGram::kMaxAccounts;
+	static constexpr auto kPremiumMaxAccounts = WiredGram::kPremiumMaxAccounts;
 
 	explicit Domain(const QString &dataName);
 	~Domain();
@@ -161,7 +162,7 @@ private:
 	bool _unreadBadgeUpdateScheduled = false;
 	bool _passcodeDeriving = false;
 
-	rpl::variable<int> _lastMaxAccounts;
+	rpl::variable<int> _lastMaxAccounts = kMaxAccounts;
 
 	rpl::lifetime _activeLifetime;
 	rpl::lifetime _lifetime;

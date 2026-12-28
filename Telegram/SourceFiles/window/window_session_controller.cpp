@@ -134,6 +134,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_no_paid_token.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller_link_info.h"
+#include "wiredgram/wiredgram_account_safety.h"
 
 #include "styles/style_chat_helpers.h"
 #include "styles/style_dialogs.h"
@@ -2222,17 +2223,25 @@ void SessionController::setupShortcuts() {
 		using C = Command;
 
 		const auto app = &Core::App();
-		const auto accountsCount = int(app->domain().accounts().size());
+		static_assert(
+			kShowAccount.size() == WiredGram::kAccountSwitchShortcutCount);
+		const auto accountsCount = WiredGram::AccountShortcutCountForAccounts(
+			int(app->domain().accounts().size()),
+			int(kShowAccount.size()));
 		auto &&accounts = ranges::views::zip(
 			kShowAccount,
 			ranges::views::ints(0, accountsCount));
 		for (const auto &[command, index] : accounts) {
 			request->check(command) && request->handle([=] {
 				const auto list = app->domain().orderedAccounts();
-				if (index >= list.size()) {
+				const auto target = WiredGram::ResolveAccountShortcutTarget(
+					index,
+					int(list.size()),
+					int(kShowAccount.size()));
+				if (!target) {
 					return false;
 				}
-				const auto account = list[index];
+				const auto account = list[*target];
 				if (account == &session().account()) {
 					return false;
 				}

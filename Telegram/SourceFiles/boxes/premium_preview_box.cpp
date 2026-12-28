@@ -45,6 +45,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/rect.h"
 #include "ui/vertical_list.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_account_safety.h"
 
 #include "styles/style_credits.h" // upgradeGiftSubtext
 #include "styles/style_info.h" // infoStarsUnderstood
@@ -1688,20 +1689,24 @@ void DoubledLimitsPreviewBox(
 			premium,
 		});
 	}
-	const auto nextMax = session->domain().maxAccounts() + 1;
-	const auto till = (nextMax >= Main::Domain::kPremiumMaxAccounts)
-		? QString::number(Main::Domain::kPremiumMaxAccounts)
-		: (QString::number(nextMax) + QChar('+'));
-	entries.push_back({
-		tr::lng_premium_double_limits_subtitle_accounts(),
-		tr::lng_premium_double_limits_about_accounts(
-			lt_count,
-			rpl::single(float64(Main::Domain::kPremiumMaxAccounts)),
-			tr::rich),
-		Main::Domain::kMaxAccounts,
-		Main::Domain::kPremiumMaxAccounts,
-		till,
-	});
+	if (WiredGram::ShouldShowPremiumMoreAccountsUpsell(
+			Main::Domain::kMaxAccounts,
+			Main::Domain::kPremiumMaxAccounts)) {
+		const auto nextMax = session->domain().maxAccounts() + 1;
+		const auto till = (nextMax >= Main::Domain::kPremiumMaxAccounts)
+			? QString::number(Main::Domain::kPremiumMaxAccounts)
+			: (QString::number(nextMax) + QChar('+'));
+		entries.push_back({
+			tr::lng_premium_double_limits_subtitle_accounts(),
+			tr::lng_premium_double_limits_about_accounts(
+				lt_count,
+				rpl::single(float64(Main::Domain::kPremiumMaxAccounts)),
+				tr::rich),
+			Main::Domain::kMaxAccounts,
+			Main::Domain::kPremiumMaxAccounts,
+			till,
+		});
+	}
 	{
 		const auto premium = limits.similarChannelsPremium();
 		entries.push_back({
