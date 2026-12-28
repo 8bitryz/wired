@@ -39,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/themes/window_themes_chat.h"
 #include "window/themes/window_themes_embedded.h"
 #include "window/window_controller.h"
+#include "wiredgram/wiredgram_material_you_palette.h"
 
 #include <QtCore/QBuffer>
 #include <QtCore/QJsonDocument>
@@ -631,7 +632,8 @@ void ChatBackground::start() {
 		const auto &settings = Core::App().settings();
 		if (!settings.systemAccentColorEnabled()
 			|| _themeObject.cloud.id
-			|| editingTheme()) {
+			|| editingTheme()
+			|| Core::App().materialYouEnabled()) {
 			return;
 		}
 		const auto path = _themeObject.pathAbsolute;
@@ -1104,6 +1106,70 @@ void ChatBackground::restoreAdjustableColors() {
 	}
 }
 
+void ChatBackground::applyMaterialYouAdjustableColors() {
+	saveAdjustableColors();
+	if (!started() || !adjustPaletteRequired()) {
+		return;
+	}
+	if ((_prepared.isNull() || _paper.isPattern())
+		&& !_paper.backgroundColors().empty()) {
+		adjustPaletteUsingColors(_paper.backgroundColors());
+	} else if (!_prepared.isNull()) {
+		adjustPaletteUsingBackground(_prepared);
+	}
+}
+
+void ChatBackground::restoreEmbeddedThemeForCurrentPolarity() {
+	const auto night = _nightMode;
+	const auto path = night ? NightThemePath() : QString();
+	if (!started()) {
+		auto palette = style::palette();
+		palette.finalize();
+		if (night) {
+			auto instance = Instance();
+			if (LoadFromFile(
+					path,
+					&instance,
+					nullptr,
+					nullptr,
+					ColorizerForTheme(path))) {
+				palette = instance.palette;
+			}
+		} else {
+			palette.reset(ColorizerForTheme(QString()));
+		}
+		style::main_palette::apply(palette);
+		saveAdjustableColors();
+		style::NotifyPaletteChanged();
+		return;
+	}
+
+	const auto preserveWallpaper = !Data::IsDefaultWallPaper(_paper)
+		&& !Data::IsThemeWallPaper(_paper)
+		&& !Data::details::IsTestingThemeWallPaper(_paper)
+		&& !Data::details::IsTestingDefaultWallPaper(_paper)
+		&& !Data::details::IsTestingEditorWallPaper(_paper);
+	auto savedPaper = Data::details::UninitializedWallPaper();
+	auto savedOriginal = QImage();
+	auto savedTile = false;
+	if (preserveWallpaper) {
+		savedPaper = _paper;
+		savedOriginal = _original;
+		savedTile = tile();
+	}
+
+	if (AreTestingTheme()) {
+		ClearApplying();
+	}
+	ApplyDefaultWithPath(path);
+	KeepApplied();
+
+	if (preserveWallpaper) {
+		set(savedPaper, std::move(savedOriginal));
+		setTile(savedTile);
+	}
+}
+
 void ChatBackground::setTestingTheme(Instance &&theme) {
 	style::main_palette::apply(theme.palette);
 	saveAdjustableColors();
@@ -1538,6 +1604,43 @@ void ResetToSomeDefault() {
 	Background()->reapplyWithNightMode(
 		IsNightMode() ? NightThemePath() : QString(),
 		IsNightMode());
+}
+
+void ApplyMaterialYouPalette(
+		const WiredGram::MaterialYou::GeneratedPalette &generated,
+		const WiredGram::MaterialYou::PaletteRequest &request) {
+	auto reference = style::palette();
+	reference.finalize();
+	if (request.dark) {
+		auto instance = Instance();
+		if (LoadFromFile(
+				NightThemePath(),
+				&instance,
+				nullptr,
+				nullptr,
+				style::colorizer())) {
+			reference = instance.palette;
+		}
+	}
+
+	auto palette = style::palette();
+	palette.finalize();
+	palette = reference;
+	WiredGram::MaterialYou::ApplyGeneratedPalette(palette, generated);
+	Ui::EnsureBubblesReadable(palette, {
+		.dark = request.dark,
+		.reference = &reference,
+	});
+
+	style::main_palette::apply(palette);
+	if (GlobalBackground) {
+		Background()->applyMaterialYouAdjustableColors();
+	}
+	style::NotifyPaletteChanged();
+}
+
+void RestoreEmbeddedThemeForCurrentPolarity() {
+	Background()->restoreEmbeddedThemeForCurrentPolarity();
 }
 
 bool LoadFromFile(

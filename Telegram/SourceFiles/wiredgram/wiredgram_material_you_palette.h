@@ -41,6 +41,10 @@ struct PaletteRequest {
 	Argb seed = kDefaultSeedArgb;
 	bool dark = false;
 	double contrastLevel = kNormalContrastLevel;
+
+	friend bool operator==(
+		const PaletteRequest &,
+		const PaletteRequest &) = default;
 };
 
 struct SchemeTokens {

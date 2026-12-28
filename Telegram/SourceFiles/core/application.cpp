@@ -81,6 +81,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/system_media_controls_manager.h"
 #include "window/notifications_manager.h"
 #include "window/themes/window_theme.h"
+#include "wiredgram/wiredgram_material_you_controller.h"
+#include "wiredgram/wiredgram_os_appearance.h"
 #include "wiredgram/wiredgram_settings.h"
 #include "ui/widgets/tooltip.h"
 #include "ui/gl/gl_detection.h"
@@ -117,6 +119,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QStandardPaths>
 #include <QtCore/QMimeDatabase>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QPalette>
 #include <QtGui/QScreen>
 
 #include <ksandbox.h>
@@ -159,6 +162,47 @@ base::options::toggle OptionSkipUrlSchemeRegister({
 	.description = "Don't re-register tg:// URL scheme on autoupdate.",
 });
 
+[[nodiscard]] auto CurrentQtHighlightArgb()
+-> std::optional<WiredGram::MaterialYou::Argb> {
+	if (!qApp) {
+		return std::nullopt;
+	}
+	const auto color = QGuiApplication::palette().color(QPalette::Highlight);
+	if (!color.isValid() || color.alpha() == 0) {
+		return std::nullopt;
+	}
+	return WiredGram::MaterialYou::ArgbFromRgbaBytes(
+		uint8(color.red()),
+		uint8(color.green()),
+		uint8(color.blue()),
+		uint8(color.alpha()));
+}
+
+class ApplicationMaterialYouHost final
+	: public WiredGram::MaterialYou::ThemeHost {
+public:
+	[[nodiscard]] bool isNightMode() const override;
+	void applyMaterialYouPalette(
+		const WiredGram::MaterialYou::GeneratedPalette &generated,
+		const WiredGram::MaterialYou::PaletteRequest &request) override;
+	void restoreEmbeddedTheme(bool) override;
+
+};
+
+bool ApplicationMaterialYouHost::isNightMode() const {
+	return Window::Theme::IsNightMode();
+}
+
+void ApplicationMaterialYouHost::applyMaterialYouPalette(
+		const WiredGram::MaterialYou::GeneratedPalette &generated,
+		const WiredGram::MaterialYou::PaletteRequest &request) {
+	Window::Theme::ApplyMaterialYouPalette(generated, request);
+}
+
+void ApplicationMaterialYouHost::restoreEmbeddedTheme(bool) {
+	Window::Theme::RestoreEmbeddedThemeForCurrentPolarity();
+}
+
 } // namespace
 
 Application *Application::Instance = nullptr;
@@ -171,6 +215,9 @@ struct Application::Private {
 	Settings settings;
 	Stickers::EmojiImages emojiImages;
 	std::unique_ptr<ProxyRotationManager> proxyRotation;
+	std::unique_ptr<WiredGram::MaterialYou::AppearanceService> materialYouAppearance;
+	std::unique_ptr<WiredGram::MaterialYou::MaterialYouController> materialYouController;
+	rpl::lifetime materialYouLifetime;
 };
 
 Application::Application()
@@ -280,6 +327,9 @@ Application::~Application() {
 		Local::writeSettings();
 	}
 	WiredGram::Settings::Global().flush();
+	_private->materialYouLifetime.destroy();
+	_private->materialYouController = nullptr;
+	_private->materialYouAppearance = nullptr;
 
 	_windowStack.clear();
 	setLastActiveWindow(nullptr);
@@ -586,8 +636,76 @@ void Application::startSettingsAndBackground() {
 	Local::rewriteSettingsIfNeeded();
 	Window::Theme::Background()->start();
 	checkSystemDarkMode();
+	startMaterialYou();
 	Ui::SetScreenReaderModeDisabled(
 		settings().readPref<bool>(kScreenReaderModeDisabledKey));
+}
+
+void Application::ensureMaterialYou() const {
+	if (!_private->materialYouAppearance) {
+		_private->materialYouAppearance
+			= std::make_unique<WiredGram::MaterialYou::AppearanceService>(
+				WiredGram::Settings::Global());
+	}
+	if (!_private->materialYouController) {
+		_private->materialYouController
+			= std::make_unique<WiredGram::MaterialYou::MaterialYouController>(
+				*_private->materialYouAppearance,
+				std::make_unique<ApplicationMaterialYouHost>());
+	}
+}
+
+auto Application::materialYouAppearance() const
+-> WiredGram::MaterialYou::AppearanceService & {
+	ensureMaterialYou();
+	return *_private->materialYouAppearance;
+}
+
+auto Application::materialYou() const
+-> WiredGram::MaterialYou::MaterialYouController & {
+	ensureMaterialYou();
+	return *_private->materialYouController;
+}
+
+bool Application::materialYouEnabled() const {
+	if (_private->materialYouController) {
+		return _private->materialYouController->enabled();
+	}
+	return WiredGram::MaterialYou::ReadMaterialYouSettings(
+		WiredGram::Settings::Global()).enabled;
+}
+
+void Application::startMaterialYou() {
+	auto &controller = materialYou();
+	if (controller.started()) {
+		return;
+	}
+	syncMaterialYouQtPalette();
+	controller.start();
+
+	Window::Theme::IsNightModeValue(
+	) | rpl::on_next([=](bool dark) {
+		if (_private->materialYouController) {
+			_private->materialYouController->setDarkMode(dark);
+		}
+	}, _private->materialYouLifetime);
+
+	if (qApp) {
+		base::qt_signal_producer(
+			qApp,
+			&QGuiApplication::paletteChanged
+		) | rpl::on_next([=] {
+			syncMaterialYouQtPalette();
+		}, _private->materialYouLifetime);
+	}
+}
+
+void Application::syncMaterialYouQtPalette() {
+	if (!_private->materialYouController) {
+		return;
+	}
+	_private->materialYouController->setQtHighlightArgb(
+		CurrentQtHighlightArgb());
 }
 
 void Application::checkSystemDarkMode() {
@@ -833,6 +951,12 @@ bool Application::eventFilter(QObject *object, QEvent *e) {
 			_urlsToOpen << event->url().toString(QUrl::FullyEncoded).mid(
 				0,
 				8192);
+		}
+	} break;
+
+	case QEvent::ApplicationPaletteChange: {
+		if (object == qApp) {
+			syncMaterialYouQtPalette();
 		}
 	} break;
 

@@ -9754,6 +9754,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_wiredgram_appearance" = "Appearance";
 "lng_settings_wiredgram_material_you" = "Material You Theme";
 "lng_settings_wiredgram_material_you_about" = "Dynamic light and dark palettes derived from the system accent, wallpaper, or a custom seed color.";
+"lng_settings_wiredgram_material_you_enable" = "Enable Material You Theme";
+"lng_settings_wiredgram_material_you_active_seed" = "Active seed";
+"lng_settings_wiredgram_material_you_source" = "Seed Source";
+"lng_settings_wiredgram_material_you_source_system" = "System accent";
+"lng_settings_wiredgram_material_you_source_wallpaper" = "Desktop wallpaper";
+"lng_settings_wiredgram_material_you_source_custom" = "Custom color";
+"lng_settings_wiredgram_material_you_presets" = "Color Presets";
+"lng_settings_wiredgram_material_you_custom_color" = "Choose custom color";
+"lng_settings_wiredgram_material_you_custom_color_title" = "Choose seed color";
 "lng_settings_wiredgram_icon_pack" = "Icon Pack";
 "lng_settings_wiredgram_icon_pack_about" = "Install and stack custom .icons bundles to override application icons and animations.";
 "lng_settings_wiredgram_privacy" = "Privacy & Archive";

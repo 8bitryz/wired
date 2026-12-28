@@ -26,6 +26,8 @@ set(wiredgram_core_sources
     wiredgram/wiredgram_local_database.h
     wiredgram/wiredgram_local_premium.cpp
     wiredgram/wiredgram_local_premium.h
+    wiredgram/wiredgram_material_you_controller.cpp
+    wiredgram/wiredgram_material_you_controller.h
     wiredgram/wiredgram_material_you_palette.cpp
     wiredgram/wiredgram_material_you_palette.h
     wiredgram/wiredgram_material_you_settings.cpp

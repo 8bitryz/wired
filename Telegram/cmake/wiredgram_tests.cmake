@@ -155,6 +155,11 @@ wiredgram_add_unit_test(test_wiredgram_local_premium
         wiredgram/tests/test_wiredgram_local_premium.cpp
 )
 
+wiredgram_add_unit_test(test_wiredgram_material_you_lifecycle
+    SOURCES
+        wiredgram/tests/test_wiredgram_material_you_lifecycle.cpp
+)
+
 wiredgram_add_unit_test(test_wiredgram_material_you_palette
     SOURCES
         wiredgram/tests/test_wiredgram_material_you_palette.cpp

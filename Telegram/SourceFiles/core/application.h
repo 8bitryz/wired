@@ -113,6 +113,11 @@ namespace Speech {
 class Catalog;
 } // namespace Speech
 
+namespace WiredGram::MaterialYou {
+class AppearanceService;
+class MaterialYouController;
+} // namespace WiredGram::MaterialYou
+
 namespace Core {
 
 struct LocalUrlHandler;
@@ -232,6 +237,12 @@ public:
 	[[nodiscard]] const Settings &settings() const;
 	void saveSettingsDelayed(crl::time delay = kDefaultSaveDelay);
 	void saveSettings();
+
+	[[nodiscard]] auto materialYouAppearance() const
+	-> WiredGram::MaterialYou::AppearanceService &;
+	[[nodiscard]] auto materialYou() const
+	-> WiredGram::MaterialYou::MaterialYouController &;
+	[[nodiscard]] bool materialYouEnabled() const;
 
 	[[nodiscard]] bool canReadDefaultDownloadPath() const;
 	[[nodiscard]] bool canSaveFileWithoutAskingForPath() const;
@@ -393,6 +404,9 @@ private:
 	void startShortcuts();
 	void startDomain();
 	void startSystemDarkModeViewer();
+	void ensureMaterialYou() const;
+	void startMaterialYou();
+	void syncMaterialYouQtPalette();
 	void startMediaView();
 	void startTray();
 
