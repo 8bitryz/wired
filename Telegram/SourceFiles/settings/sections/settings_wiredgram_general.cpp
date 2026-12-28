@@ -82,6 +82,33 @@ void BuildLocalPremiumSection(SectionBuilder &builder) {
 	}
 	builder.addSkip();
 	builder.addDividerText(tr::lng_settings_wiredgram_local_premium_about());
+	builder.addSkip();
+	const auto folders = builder.addButton({
+		.id = u"wiredgram/general/local_premium/local_folders"_q,
+		.title = tr::lng_settings_wiredgram_local_premium_folders(),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = WiredGram::LocalFolderUnlocksEnabledValue(),
+		.keywords = {
+			u"wiredgram"_q,
+			u"local premium"_q,
+			u"folders"_q,
+			u"all chats"_q,
+			u"reorder"_q,
+			u"tags"_q,
+		},
+	});
+	if (folders) {
+		folders->toggledValue(
+		) | rpl::filter([](bool checked) {
+			return (checked != WiredGram::LocalFolderUnlocksEnabled());
+		}) | rpl::on_next([](bool checked) {
+			WiredGram::SetLocalFolderUnlocksEnabled(checked);
+		}, folders->lifetime());
+	}
+	builder.addSkip();
+	builder.addDividerText(
+		tr::lng_settings_wiredgram_local_premium_folders_about());
+	builder.addSkip();
 	const auto boost = builder.addButton({
 		.id = u"wiredgram/general/local_premium/boost_transfers"_q,
 		.title = tr::lng_settings_wiredgram_boost_transfers(),
@@ -101,7 +128,32 @@ void BuildLocalPremiumSection(SectionBuilder &builder) {
 			WiredGram::SetBoostTransfers(checked);
 		}, boost->lifetime());
 	}
+	builder.addSkip();
 	builder.addDividerText(tr::lng_settings_wiredgram_boost_transfers_about());
+	builder.addSkip();
+	const auto customEmoji = builder.addButton({
+		.id = u"wiredgram/general/local_premium/local_custom_emoji"_q,
+		.title = tr::lng_settings_wiredgram_local_premium_custom_emoji(),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = WiredGram::LocalCustomEmojiEnabledValue(),
+		.keywords = {
+			u"wiredgram"_q,
+			u"local premium"_q,
+			u"custom emoji"_q,
+			u"emoji"_q,
+		},
+	});
+	if (customEmoji) {
+		customEmoji->toggledValue(
+		) | rpl::filter([](bool checked) {
+			return (checked != WiredGram::LocalCustomEmojiEnabled());
+		}) | rpl::on_next([](bool checked) {
+			WiredGram::SetLocalCustomEmojiEnabled(checked);
+		}, customEmoji->lifetime());
+	}
+	builder.addSkip();
+	builder.addDividerText(
+		tr::lng_settings_wiredgram_local_premium_custom_emoji_about());
 }
 
 void BuildRegistrationDateSection(SectionBuilder &builder) {

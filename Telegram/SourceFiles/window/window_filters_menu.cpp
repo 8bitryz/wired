@@ -45,6 +45,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_main_menu.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 #include <QtGui/QtEvents>
 
@@ -164,7 +165,8 @@ void FiltersMenu::setup() {
 	const auto filters = &_session->session().data().chatsFilters();
 	rpl::combine(
 		rpl::single(rpl::empty) | rpl::then(filters->changed()),
-		std::move(premium)
+		std::move(premium),
+		WiredGram::LocalFolderUnlocksEnabledValue()
 	) | rpl::on_next([=] {
 		refresh();
 	}, _outer.lifetime());
@@ -369,7 +371,8 @@ void FiltersMenu::refresh() {
 		return;
 	}
 	const auto oldTop = _scroll.scrollTop();
-	const auto reorderAll = premium();
+	const auto reorderAll = WiredGram::CanReorderAllChatsFolder(
+		{ _session->session().isPremiumReal() });
 	if (!reorderAll) {
 		filters->moveAllToFront();
 	}

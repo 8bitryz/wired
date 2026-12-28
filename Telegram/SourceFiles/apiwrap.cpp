@@ -5339,7 +5339,8 @@ void ApiWrap::sendMessage(
 		const auto sentEntities = Api::EntitiesToMTP(
 			_session,
 			sending.entities,
-			Api::ConvertOption::SkipLocal);
+			Api::ConvertOption::SkipLocal,
+			peer);
 		if (action.options.fromStickerSet && Data::DynamicPackOrder()) {
 			sendFlags
 				|= MTPmessages_SendMessage::Flag::f_update_stickersets_order;
@@ -5894,7 +5895,8 @@ void ApiWrap::sendMediaWithRandomId(
 	auto sentEntities = Api::EntitiesToMTP(
 		_session,
 		caption.entities,
-		Api::ConvertOption::SkipLocal);
+		Api::ConvertOption::SkipLocal,
+		peer);
 
 	const auto updateRecentStickers = Api::HasAttachedStickers(media);
 	const auto starsPaid = std::min(
@@ -5988,7 +5990,8 @@ void ApiWrap::sendMultiPaidMedia(
 	auto sentEntities = Api::EntitiesToMTP(
 		_session,
 		caption.entities,
-		Api::ConvertOption::SkipLocal);
+		Api::ConvertOption::SkipLocal,
+		peer);
 	const auto starsPaid = std::min(
 		peer->starsPerMessageChecked(),
 		options.starsApproved);

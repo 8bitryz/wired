@@ -9884,6 +9884,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_wiredgram_boost_transfers" = "Boost Downloads and Uploads";
 "lng_settings_wiredgram_boost_transfers_about" = "Transfer more data at once. Telegram may still limit speeds or temporarily pause transfers.";
 "lng_settings_wiredgram_local_premium_hide_ads" = "Hide Ads & Promos";
+"lng_settings_wiredgram_local_premium_folders" = "Local Folder Unlocks";
+"lng_settings_wiredgram_local_premium_folders_about" = "Reorder All Chats to any position and display chat folder tags locally without syncing folder-tag changes to Telegram servers for non-Premium accounts.";
+"lng_settings_wiredgram_local_premium_custom_emoji" = "Local Custom Emoji";
+"lng_settings_wiredgram_local_premium_custom_emoji_about" = "Unlock the custom emoji picker for non-Premium accounts. Outgoing custom emoji in regular chats are sent as tg://emoji?id= links that official Telegram clients show as clickable links, while compatible clients render them as custom emoji. Real Premium accounts and Saved Messages keep native custom emoji.";
 "lng_settings_wiredgram_registration_date" = "Registration Date Estimate";
 "lng_settings_wiredgram_registration_date_about" = "Display account creation dates in profiles using server data and local User ID estimates.";
 "lng_settings_wiredgram_hidden_participants" = "Hidden Participants";

@@ -14,16 +14,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_folder.h"
 #include "data/data_histories.h"
 #include "data/data_peer.h"
+#include "data/data_peer_values.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
+#include "dialogs/dialogs_entry.h"
+#include "dialogs/dialogs_indexed_list.h"
 #include "dialogs/dialogs_main_list.h"
-#include "history/history.h"
+#include "dialogs/dialogs_row.h"
 #include "history/history.h"
 #include "history/history_unread_things.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/chat/more_chats_bar.h"
 #include "ui/ui_utility.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 namespace Data {
 namespace {
@@ -395,7 +399,18 @@ ChatFilters::ChatFilters(not_null<Session*> owner)
 : _owner(owner)
 , _moreChatsTimer([=] { checkLoadMoreChatsLists(); }) {
 	_list.emplace_back();
-	crl::on_main(&owner->session(), [=] { load(); });
+	crl::on_main(&owner->session(), [=] {
+		WiredGram::LocalFolderUnlocksEnabledValue(
+		) | rpl::skip(1) | rpl::on_next([=] {
+			refreshLocalFolderUnlocks();
+		}, _lifetime);
+		Data::AmPremiumValue(
+			&_owner->session()
+		) | rpl::skip(1) | rpl::on_next([=] {
+			refreshLocalFolderUnlocks();
+		}, _lifetime);
+		load();
+	});
 }
 
 ChatFilters::~ChatFilters() = default;
@@ -419,13 +434,15 @@ not_null<Dialogs::MainList*> ChatFilters::chatsList(FilterId filterId) {
 void ChatFilters::clear() {
 	_chatsLists.clear();
 	_list.clear();
+	_serverColorIndices.clear();
 }
 
 void ChatFilters::setPreloaded(
 		const QVector<MTPDialogFilter> &result,
 		bool tagsEnabled) {
 	_loadRequestId = -1;
-	_tagsEnabled = tagsEnabled;
+	_serverTagsEnabled = tagsEnabled;
+	refreshTagsEnabled();
 	received(result);
 	crl::on_main(&_owner->session(), [=] {
 		if (_loadRequestId == -1) {
@@ -451,7 +468,8 @@ void ChatFilters::load(bool force) {
 	api.request(_loadRequestId).cancel();
 	_loadRequestId = api.request(MTPmessages_GetDialogFilters(
 	)).done([=](const MTPmessages_DialogFilters &result) {
-		_tagsEnabled = result.data().is_tags_enabled();
+		_serverTagsEnabled = result.data().is_tags_enabled();
+		refreshTagsEnabled();
 		received(result.data().vfilters().v);
 		_loadRequestId = 0;
 	}).fail([=] {
@@ -461,6 +479,95 @@ void ChatFilters::load(bool force) {
 			_listChanged.fire({});
 		}
 	}).send();
+}
+
+void ChatFilters::refreshTagsEnabled() {
+	const auto &session = _owner->session();
+	_tagsEnabled = WiredGram::ResolveEffectiveFolderTagsEnabled(
+		{ session.isPremiumReal() },
+		_serverTagsEnabled,
+		session.userId().bare);
+}
+
+ChatFilter ChatFilters::resolveLocalTagColor(ChatFilter filter) {
+	const auto id = filter.id();
+	if (!id) {
+		return filter;
+	}
+	_serverColorIndices[id] = filter.colorIndex();
+	const auto &session = _owner->session();
+	return filter.withColorIndex(WiredGram::ResolveLocalFolderTagColor(
+		id,
+		filter.colorIndex(),
+		session.userId().bare,
+		{ session.isPremiumReal() }));
+}
+
+bool ChatFilters::applySavedLocalOrder(bool notify) {
+	const auto &session = _owner->session();
+	if (!WiredGram::ShouldPersistLocalFolderOrder(
+			{ session.isPremiumReal() })) {
+		return false;
+	}
+	const auto saved = WiredGram::ReadLocalFolderOrder(session.userId().bare);
+	if (saved.empty()) {
+		return false;
+	}
+	auto current = std::vector<int32>();
+	current.reserve(_list.size());
+	for (const auto &filter : _list) {
+		current.push_back(filter.id());
+	}
+	const auto merged = WiredGram::MergeLocalFolderOrder(current, saved);
+	if (merged == current) {
+		return false;
+	}
+	auto ids = QVector<MTPint>();
+	ids.reserve(int(merged.size()));
+	for (const auto id : merged) {
+		ids.push_back(MTP_int(id));
+	}
+	return applyOrder(ids, notify);
+}
+
+void ChatFilters::refreshLocalFolderUnlocks() {
+	const auto &session = _owner->session();
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		session.isPremiumReal(),
+	};
+	for (auto &filter : _list) {
+		const auto id = filter.id();
+		if (!id) {
+			continue;
+		}
+		const auto it = _serverColorIndices.find(id);
+		const auto serverColor = (it != end(_serverColorIndices))
+			? it->second
+			: std::optional<uint8>();
+		const auto resolved = WiredGram::ResolveLocalFolderTagColor(
+			id,
+			serverColor,
+			session.userId().bare,
+			status);
+		if (filter.colorIndex() != resolved) {
+			applyChange(filter, filter.withColorIndex(resolved));
+			if (const auto listIt = _chatsLists.find(id)
+				; listIt != end(_chatsLists)) {
+				for (const auto &row : listIt->second->indexed()->all()) {
+					row->entry()->setColorIndexForFilterId(id, resolved);
+				}
+			}
+		}
+	}
+	refreshTagsEnabled();
+	if (WiredGram::ShouldPersistLocalFolderOrder(status)) {
+		applySavedLocalOrder(true);
+	} else if (!status.isPremiumReal
+		&& !_list.empty()
+		&& _list.front().id() != 0) {
+		moveAllToFront();
+		_listChanged.fire({});
+	}
 }
 
 bool ChatFilters::tagsEnabled() const {
@@ -476,12 +583,28 @@ rpl::producer<bool> ChatFilters::tagsEnabledChanges() const {
 }
 
 void ChatFilters::requestToggleTags(bool value, Fn<void()> fail) {
+	const auto &session = _owner->session();
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		session.isPremiumReal(),
+	};
+	if (!WiredGram::ShouldDispatchFolderTagsRpc(status)) {
+		if (WiredGram::CanUseLocalFolderTags(status)) {
+			WiredGram::SetLocalFolderTagsEnabled(
+				session.userId().bare,
+				value);
+			_tagsEnabled = value;
+		} else if (fail) {
+			fail();
+		}
+		return;
+	}
 	if (_toggleTagsRequestId) {
 		return;
 	}
 	_toggleTagsRequestId = _owner->session().api().request(
 		MTPmessages_ToggleDialogFilterTags(MTP_bool(value))
 	).done([=](const MTPBool &result) {
+		_serverTagsEnabled = value;
 		_tagsEnabled = value;
 		_toggleTagsRequestId = 0;
 	}).fail([=](const MTP::Error &error) {
@@ -495,8 +618,12 @@ void ChatFilters::requestToggleTags(bool value, Fn<void()> fail) {
 void ChatFilters::received(const QVector<MTPDialogFilter> &list) {
 	auto position = 0;
 	auto changed = false;
+	auto receivedIds = base::flat_set<FilterId>();
 	for (const auto &filter : list) {
-		auto parsed = ChatFilter::FromTL(filter, _owner);
+		auto parsed = resolveLocalTagColor(ChatFilter::FromTL(filter, _owner));
+		if (const auto id = parsed.id()) {
+			receivedIds.emplace(id);
+		}
 		const auto b = begin(_list) + position;
 		const auto e = end(_list);
 		const auto i = ranges::find(b, e, parsed.id(), &ChatFilter::id);
@@ -518,8 +645,18 @@ void ChatFilters::received(const QVector<MTPDialogFilter> &list) {
 		applyRemove(position);
 		changed = true;
 	}
+	for (auto i = _serverColorIndices.begin(); i != _serverColorIndices.end();) {
+		if (!receivedIds.contains(i->first)) {
+			i = _serverColorIndices.erase(i);
+		} else {
+			++i;
+		}
+	}
 	if (!ranges::contains(begin(_list), end(_list), 0, &ChatFilter::id)) {
 		_list.insert(begin(_list), ChatFilter());
+	}
+	if (applySavedLocalOrder(false)) {
+		changed = true;
 	}
 	if (changed || !_loaded || _reloading) {
 		_loaded = true;
@@ -531,14 +668,15 @@ void ChatFilters::received(const QVector<MTPDialogFilter> &list) {
 void ChatFilters::apply(const MTPUpdate &update) {
 	update.match([&](const MTPDupdateDialogFilter &data) {
 		if (const auto filter = data.vfilter()) {
-			set(ChatFilter::FromTL(*filter, _owner));
+			set(resolveLocalTagColor(ChatFilter::FromTL(*filter, _owner)));
 		} else {
 			remove(data.vid().v);
 		}
 	}, [&](const MTPDupdateDialogFilters &data) {
 		load(true);
 	}, [&](const MTPDupdateDialogFilterOrder &data) {
-		if (applyOrder(data.vorder().v)) {
+		if (applyOrder(data.vorder().v, false)) {
+			applySavedLocalOrder(false);
 			_listChanged.fire({});
 		} else {
 			load(true);
@@ -683,6 +821,7 @@ void ChatFilters::remove(FilterId id) {
 	if (i == end(_list)) {
 		return;
 	}
+	_serverColorIndices.remove(id);
 	applyRemove(i - begin(_list));
 	_listChanged.fire({});
 }
@@ -800,7 +939,7 @@ bool ChatFilters::applyChange(ChatFilter &filter, ChatFilter &&updated) {
 	return listUpdated;
 }
 
-bool ChatFilters::applyOrder(const QVector<MTPint> &order) {
+bool ChatFilters::applyOrder(const QVector<MTPint> &order, bool notify) {
 	if (order.size() != _list.size()) {
 		return false;
 	} else if (_list.empty()) {
@@ -832,7 +971,7 @@ bool ChatFilters::applyOrder(const QVector<MTPint> &order) {
 		}
 		++begin;
 	}
-	if (changed) {
+	if (changed && notify) {
 		_listChanged.fire({});
 	}
 	return true;
@@ -876,8 +1015,16 @@ void ChatFilters::saveOrder(
 	if (after) {
 		_saveOrderAfterId = after;
 	}
-	const auto api = &_owner->session().api();
+	auto &session = _owner->session();
+	const auto status = WiredGram::AuthenticPremiumStatus{
+		session.isPremiumReal(),
+	};
+	const auto api = &session.api();
 	api->request(_saveOrderRequestId).cancel();
+
+	if (WiredGram::ShouldPersistLocalFolderOrder(status)) {
+		WiredGram::SaveLocalFolderOrder(session.userId().bare, order);
+	}
 
 	auto ids = QVector<MTPint>();
 	ids.reserve(order.size());
@@ -886,10 +1033,12 @@ void ChatFilters::saveOrder(
 	}
 	const auto wrapped = MTP_vector<MTPint>(ids);
 
-	apply(MTP_updateDialogFilterOrder(wrapped));
-	_saveOrderRequestId = api->request(MTPmessages_UpdateDialogFiltersOrder(
-		wrapped
-	)).afterRequest(_saveOrderAfterId).send();
+	applyOrder(ids, true);
+	if (WiredGram::ShouldDispatchFolderOrderRpc(status, order)) {
+		_saveOrderRequestId = api->request(MTPmessages_UpdateDialogFiltersOrder(
+			wrapped
+		)).afterRequest(_saveOrderAfterId).send();
+	}
 }
 
 bool ChatFilters::archiveNeeded() const {
@@ -912,7 +1061,9 @@ FilterId ChatFilters::defaultId() const {
 FilterId ChatFilters::lookupId(int index) const {
 	Expects(index >= 0 && index < _list.size());
 
-	if (_owner->session().user()->isPremium() || !_list.front().id()) {
+	if (WiredGram::CanReorderAllChatsFolder(
+			{ _owner->session().isPremiumReal() })
+		|| !_list.front().id()) {
 		return _list[index].id();
 	}
 	const auto i = ranges::find(_list, FilterId(0), &ChatFilter::id);

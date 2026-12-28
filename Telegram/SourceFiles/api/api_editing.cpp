@@ -165,7 +165,8 @@ mtpRequestId SuggestMedia(
 	const auto sentEntities = EntitiesToMTP(
 		session,
 		textWithEntities.entities,
-		ConvertOption::SkipLocal);
+		ConvertOption::SkipLocal,
+		item->history()->peer);
 
 	const auto updateRecentStickers = inputMedia
 		? Api::HasAttachedStickers(*inputMedia)
@@ -315,7 +316,8 @@ mtpRequestId EditMessage(
 	const auto sentEntities = EntitiesToMTP(
 		session,
 		textWithEntities.entities,
-		ConvertOption::SkipLocal);
+		ConvertOption::SkipLocal,
+		item->history()->peer);
 	const auto media = item->media();
 
 	const auto updateRecentStickers = inputMedia.has_value()

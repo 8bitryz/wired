@@ -63,6 +63,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wallet/wallet_fiat.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_local_premium.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_layers.h"
@@ -938,7 +939,10 @@ void ConfirmDeleteSelectedEphemeral(
 TextWithEntities DropDisallowedCustomEmoji(
 		not_null<PeerData*> to,
 		TextWithEntities text) {
-	if (to->session().premium() || to->isSelf()) {
+	if (to->session().premium()
+		|| to->isSelf()
+		|| WiredGram::ShouldUnlockLocalCustomEmojiPicker(
+			{ to->session().isPremiumReal() })) {
 		return text;
 	}
 	const auto isLocalIconEmoji = [](const EntityInText &entity) {

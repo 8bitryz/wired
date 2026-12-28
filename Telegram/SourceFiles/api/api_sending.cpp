@@ -298,7 +298,8 @@ void SendExistingMedia(
 	auto sentEntities = EntitiesToMTP(
 		session,
 		caption.entities,
-		ConvertOption::SkipLocal);
+		ConvertOption::SkipLocal,
+		peer);
 	if (!sentEntities.v.isEmpty()) {
 		sendFlags |= MTPmessages_SendMedia::Flag::f_entities;
 	}
@@ -431,12 +432,14 @@ struct MusicSelectionState {
 
 [[nodiscard]] MTPInputSingleMedia PrepareMusicInputSingleMedia(
 		not_null<Main::Session*> session,
+		not_null<PeerData*> peer,
 		const MusicSendRequestItem &item,
 		bool spoiler) {
 	const auto entities = EntitiesToMTP(
 		session,
 		item.caption.entities,
-		ConvertOption::SkipLocal);
+		ConvertOption::SkipLocal,
+		peer);
 	using Flag = MTPDinputSingleMedia::Flag;
 	return MTP_inputSingleMedia(
 		MTP_flags(!entities.v.isEmpty()
@@ -608,7 +611,8 @@ void SendMusicSelectionBatch(
 			const auto entities = EntitiesToMTP(
 				session,
 				item.caption.entities,
-				ConvertOption::SkipLocal);
+				ConvertOption::SkipLocal,
+				peer);
 			auto sendFlags = MTPmessages_SendMedia::Flags(0);
 			if (action.replyTo) {
 				sendFlags |= MTPmessages_SendMedia::Flag::f_reply_to;
@@ -700,6 +704,7 @@ void SendMusicSelectionBatch(
 		for (const auto &item : requests) {
 			media.push_back(PrepareMusicInputSingleMedia(
 				session,
+				peer,
 				item,
 				action.options.mediaSpoiler));
 		}

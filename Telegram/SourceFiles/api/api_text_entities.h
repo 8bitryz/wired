@@ -9,6 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "ui/text/text_entity.h"
 
+class PeerData;
+
 namespace Main {
 class Session;
 } // namespace Main
@@ -27,7 +29,8 @@ enum class ConvertOption {
 [[nodiscard]] MTPVector<MTPMessageEntity> EntitiesToMTP(
 	Main::Session *session,
 	const EntitiesInText &entities,
-	ConvertOption option = ConvertOption::WithLocal);
+	ConvertOption option = ConvertOption::WithLocal,
+	PeerData *peer = nullptr);
 
 [[nodiscard]] TextWithEntities ParseTextWithEntities(
 	Main::Session *session,
