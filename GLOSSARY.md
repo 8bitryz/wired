@@ -13,7 +13,7 @@ A dynamic light or dark color palette derived from the operating system accent o
 _Avoid_: Material redesign, Material widgets
 
 **Ghost Mode**:
-A client-side privacy mode that suppresses outgoing read receipts, typing/online presence, and story views, with optional send-read-on-reply behavior.
+A client-side privacy mode that suppresses outgoing read receipts, typing/online presence, and story views, with optional send-read-on-action behavior.
 _Avoid_: stealth mode, invisible mode
 
 **Message Archive**:
