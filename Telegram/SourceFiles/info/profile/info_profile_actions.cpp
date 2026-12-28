@@ -1788,6 +1788,55 @@ BlockPart DetailsFiller::makeInfo() {
 		qrButton->setClickedCallback(showQr);
 
 		if (!user->isBot()) {
+			const auto copyRegistration = [weak = base::make_weak(controller)](
+					const QString &text) {
+				if (text.isEmpty()) {
+					return;
+				}
+				TextUtilities::SetClipboardText(
+					TextForMimeData::Simple(text));
+				if (const auto strong = weak.get()) {
+					strong->showToast({
+						.text = { tr::lng_date_copied(tr::now) },
+						.iconLottie = u"toast/copy"_q,
+						.iconLottieSize = st::toastLottieIconSize,
+					});
+				}
+			};
+			const auto registrationText = result->lifetime()
+				.make_state<rpl::variable<TextWithEntities>>(
+					RegistrationDateValue(user));
+			const auto registrationLine = addInfoOneLine(
+				tr::lng_new_contact_registration(),
+				registrationText->value() | rpl::map([](
+						TextWithEntities value) {
+					return value.text.isEmpty()
+						? TextWithEntities()
+						: tr::link(std::move(value));
+				}),
+				tr::lng_context_copy_date(tr::now),
+				st::infoProfileLabeledPadding,
+				st::popupMenuWithIcons);
+			registrationLine.text->overrideLinkClickHandler([=] {
+				copyRegistration(registrationText->current().text);
+			});
+			registrationLine.text->setContextMenuHook([=](
+					Ui::FlatLabel::ContextMenuRequest request) {
+				if (request.selection.empty()) {
+					const auto text = registrationText->current().text;
+					if (!text.isEmpty()) {
+						request.menu->addAction(
+							tr::lng_context_copy_date(tr::now),
+							[copyRegistration, text] {
+								copyRegistration(text);
+							},
+							&st::menuIconCopy);
+					}
+				} else {
+					registrationLine.text->fillContextMenu(request);
+				}
+			});
+
 			tracker.track(result->add(
 				CreateBirthday(result, controller, user),
 				{},

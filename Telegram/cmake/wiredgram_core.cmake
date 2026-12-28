@@ -26,6 +26,8 @@ set(wiredgram_core_sources
     wiredgram/wiredgram_os_appearance.h
     wiredgram/wiredgram_profile_paths.cpp
     wiredgram/wiredgram_profile_paths.h
+    wiredgram/wiredgram_registration_date.cpp
+    wiredgram/wiredgram_registration_date.h
     wiredgram/wiredgram_settings.cpp
     wiredgram/wiredgram_settings.h
 )

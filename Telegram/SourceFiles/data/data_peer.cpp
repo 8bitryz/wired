@@ -52,6 +52,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/main_window.h" // Window::LogoNoMargin.
 #include "window/notifications_manager.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_registration_date.h"
 
 #include <QtGui/QPainter>
 
@@ -68,15 +69,8 @@ using UpdateFlag = Data::PeerUpdate::Flag;
 }
 
 [[nodiscard]] int ParseRegistrationDate(const QString &text) {
-	// MM.YYYY
-	if (text.size() != 7 || text[2] != '.') {
-		return 0;
-	}
-	const auto month = text.mid(0, 2).toInt();
-	const auto year = text.mid(3, 4).toInt();
-	return (year > 2012 && year < 2100 && month > 0 && month <= 12)
-		? (year * 100) + month
-		: 0;
+	const auto parsed = WiredGram::ParseServerRegistrationMonth(text);
+	return parsed ? (parsed->year * 100) + parsed->month : 0;
 }
 
 [[nodiscard]] int RegistrationYear(int date) {
@@ -870,6 +864,9 @@ void PeerData::clearBusinessBot() {
 		if (details->requestChatDate
 			|| details->paysPerMessage
 			|| !details->phoneCountryCode.isEmpty()
+			|| details->registrationDate
+			|| details->nameChangeDate
+			|| details->photoChangeDate
 			|| details->botInviter
 			|| details->botOwner) {
 			details->businessBot = nullptr;
@@ -916,6 +913,9 @@ void PeerData::setBarSettings(const MTPPeerSettings &data) {
 	data.match([&](const MTPDpeerSettings &data) {
 		const auto wasSettings = _barSettings.current();
 		const auto wasPaysPerMessage = paysPerMessage();
+		const auto wasRegistrationDate = _barDetails
+			? _barDetails->registrationDate
+			: 0;
 		const auto wasBotInviter = botInviter();
 		const auto wasBotOwner = botOwner();
 		if (!data.vbusiness_bot_id()
@@ -983,8 +983,13 @@ void PeerData::setBarSettings(const MTPPeerSettings &data) {
 				: Flag())
 			| (data.vbot_inviter_id() ? Flag::HasBotInviter : Flag())
 			| (data.is_spam() ? Flag::Spam : Flag()));
+		const auto nowRegistrationDate = _barDetails
+			? _barDetails->registrationDate
+			: 0;
 		if (_barSettings.current() == wasSettings
-			&& (wasBotInviter != botInviter() || wasBotOwner != botOwner())) {
+			&& (wasBotInviter != botInviter()
+				|| wasBotOwner != botOwner()
+				|| wasRegistrationDate != nowRegistrationDate)) {
 			session().changes().peerUpdated(this, UpdateFlag::BarSettings);
 		}
 		if (wasPaysPerMessage != paysPerMessage()) {
@@ -1048,6 +1053,9 @@ void PeerData::clearPaysPerMessage() {
 			if (details->businessBot
 				|| details->requestChatDate
 				|| !details->phoneCountryCode.isEmpty()
+				|| details->registrationDate
+				|| details->nameChangeDate
+				|| details->photoChangeDate
 				|| details->botInviter
 				|| details->botOwner) {
 				details->paysPerMessage = 0;

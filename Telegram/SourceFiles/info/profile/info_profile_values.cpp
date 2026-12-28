@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_chat_participants.h"
 #include "apiwrap.h"
 #include "base/timer_rpl.h"
+#include "base/unixtime.h"
 #include "chat_helpers/stickers_emoji_pack.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
@@ -35,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session_settings.h"
 #include "ui/text/format_values.h" // Ui::FormatPhone
 #include "ui/text/text_utilities.h"
+#include "wiredgram/wiredgram_registration_date.h"
 
 #include <QtCore/QDate>
 
@@ -448,6 +450,52 @@ rpl::producer<bool> CanAddContactValue(not_null<UserData*> user) {
 	return IsContactValue(
 		user
 	) | rpl::map(!_1);
+}
+
+rpl::producer<TextWithEntities> RegistrationDateValue(
+		not_null<UserData*> user) {
+	return rpl::combine(
+		WiredGram::RegistrationDateEstimateEnabledValue(),
+		user->session().changes().peerFlagsValue(
+			user,
+			UpdateFlag::BarSettings | UpdateFlag::FullInfo)
+	) | rpl::map([=](bool enabled, const auto &) {
+		if (!enabled) {
+			return TextWithEntities();
+		}
+		const auto scope = WiredGram::RegistrationPeerScope{
+			.peerKind = WiredGram::RegistrationPeerScope::PeerKind::User,
+			.bareUserId = peerToUser(user->id).bare,
+			.isBot = user->isBot(),
+			.isSelf = user->isSelf(),
+			.isDeleted = user->isInaccessible(),
+			.isServiceUser = user->isServiceUser(),
+			.isNotificationsUser = user->isNotificationsUser(),
+			.isSupport = user->isSupport(),
+			.isRepliesChat = user->isRepliesChat(),
+			.isVerifyCodes = user->isVerifyCodes(),
+			.isSavedHiddenAuthor = user->isSavedHiddenAuthor(),
+		};
+		const auto month = user->registrationMonth();
+		const auto year = user->registrationYear();
+		const auto serverRegistration = (month > 0 && year > 0)
+			? std::optional<WiredGram::RegistrationMonthYear>({
+				.year = year,
+				.month = month,
+			})
+			: std::nullopt;
+		const auto estimate = WiredGram::ResolveRegistrationDate(
+			scope,
+			serverRegistration,
+			int64(base::unixtime::now()));
+		if (!estimate) {
+			return TextWithEntities();
+		}
+		const auto text = WiredGram::FormatRegistrationDate(
+			*estimate,
+			&langMonthOfYearFull);
+		return text.isEmpty() ? TextWithEntities() : TextWithEntities{ text };
+	}) | rpl::distinct_until_changed();
 }
 
 rpl::producer<Data::Birthday> BirthdayValue(not_null<UserData*> user) {

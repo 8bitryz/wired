@@ -100,6 +100,8 @@ struct LinkWithUrl {
 	not_null<UserData*> user);
 [[nodiscard]] rpl::producer<bool> CanAddContactValue(
 	not_null<UserData*> user);
+[[nodiscard]] rpl::producer<TextWithEntities> RegistrationDateValue(
+	not_null<UserData*> user);
 [[nodiscard]] rpl::producer<Data::Birthday> BirthdayValue(
 	not_null<UserData*> user);
 [[nodiscard]] rpl::producer<ChannelData*> PersonalChannelValue(

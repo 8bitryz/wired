@@ -11,9 +11,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/sections/settings_wiredgram.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
+#include "ui/widgets/buttons.h"
 #include "ui/wrap/vertical_layout.h"
+#include "wiredgram/wiredgram_registration_date.h"
 
 #include "styles/style_menu_icons.h"
+#include "styles/style_settings.h"
 
 namespace Settings {
 namespace {
@@ -48,6 +51,28 @@ void BuildRegistrationDateSection(SectionBuilder &builder) {
 			u"profile"_q,
 		},
 	});
+	const auto toggle = builder.addButton({
+		.id = u"wiredgram/general/registration_date/enabled"_q,
+		.title = tr::lng_settings_wiredgram_registration_date(),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = WiredGram::RegistrationDateEstimateEnabledValue(),
+		.keywords = {
+			u"wiredgram"_q,
+			u"registration"_q,
+			u"registration date"_q,
+			u"estimate"_q,
+			u"account age"_q,
+			u"profile"_q,
+		},
+	});
+	if (toggle) {
+		toggle->toggledValue(
+		) | rpl::filter([](bool checked) {
+			return (checked != WiredGram::RegistrationDateEstimateEnabled());
+		}) | rpl::on_next([](bool checked) {
+			WiredGram::SetRegistrationDateEstimateEnabled(checked);
+		}, toggle->lifetime());
+	}
 	builder.addSkip();
 	builder.addDividerText(
 		tr::lng_settings_wiredgram_registration_date_about());
