@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/details/storage_file_utilities.h"
 #include "tgw/tgw_storage_disk.h"
 #include "twidget/sdk_policy.h"
+#include "wiredgram/wiredgram_account_safety.h"
 
 #include <atomic>
 
@@ -756,10 +757,24 @@ void EraseStorage(not_null<Main::Account*> account) {
 
 void EraseDomainStorage(
 		not_null<Main::Domain*> domain,
-		const QString &dataName) {
-	for (auto i = 0; i != Main::Domain::kPremiumMaxAccounts; ++i) {
-		auto account = Main::Account(domain, dataName, i);
-		EraseStorage(&account);
+		const QString &) {
+	auto activeAccounts = std::vector<not_null<Main::Account*>>();
+	for (const auto &[session, store] : Stores().sessions) {
+		if (&session->account().domain() == domain) {
+			activeAccounts.push_back(&session->account());
+		}
+	}
+	auto erasedFolders = base::flat_set<QString>();
+	for (const auto &account : activeAccounts) {
+		erasedFolders.emplace(StorageFolder(account));
+		EraseStorage(account);
+	}
+	const auto folders = WiredGram::DiscoverAccountWidgetStorageFolders(
+		cWorkingDir() + u"tdata/"_q);
+	for (const auto &folder : folders) {
+		if (!erasedFolders.contains(folder)) {
+			EraseStorageFolder(folder);
+		}
 	}
 	Storage::details::Sync();
 }

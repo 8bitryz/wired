@@ -10,6 +10,8 @@ add_library(wiredgram_core STATIC)
 add_library(tdesktop::wiredgram_core ALIAS wiredgram_core)
 
 set(wiredgram_core_sources
+    wiredgram/wiredgram_account_safety.cpp
+    wiredgram/wiredgram_account_safety.h
     wiredgram/wiredgram_files.cpp
     wiredgram/wiredgram_files.h
     wiredgram/wiredgram_local_database.cpp

@@ -76,6 +76,11 @@ wiredgram_add_unit_test(test_wiredgram_harness
         wiredgram/tests/test_wiredgram_harness.cpp
 )
 
+wiredgram_add_unit_test(test_wiredgram_account_safety
+    SOURCES
+        wiredgram/tests/test_wiredgram_account_safety.cpp
+)
+
 wiredgram_add_unit_test(test_wiredgram_local_db
     SOURCES
         wiredgram/tests/test_wiredgram_local_db.cpp

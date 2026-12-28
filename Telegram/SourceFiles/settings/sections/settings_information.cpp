@@ -65,6 +65,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_logout_box.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_account_safety.h"
 
 #include "styles/style_chat.h" // popupMenuExpandedSeparator
 #include "styles/style_dialogs.h"
@@ -1186,10 +1187,11 @@ void AccountsList::rebuild() {
 	inner->resizeToWidth(_outer->width());
 
 	const auto count = int(list.size());
-
-	_reorder->addPinnedInterval(
-		premiumLimit,
-		std::max(1, count - premiumLimit));
+	if (const auto pinned = WiredGram::ComputeLockedAccountPinnedInterval(
+			premiumLimit,
+			inner->count())) {
+		_reorder->addPinnedInterval(pinned->from, pinned->length);
+	}
 
 	_addAccount->toggle(
 		(count < ::Main::Domain::kPremiumMaxAccounts),
