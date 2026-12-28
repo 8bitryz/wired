@@ -44,7 +44,7 @@ wiredgram keeps its changes as clean, reviewable feature commits directly on top
 WiredGram uses the standard upstream [Telegram Desktop build instructions](https://github.com/telegramdesktop/tdesktop#build-instructions) ([Linux](docs/building-linux.md), [Windows](docs/building-win.md), [macOS](docs/building-mac.md)) with no extra external services required.
 
 ```bash
-git clone --recursive https://github.com/batyka2001/tdesktop.git wiredgram
+git clone --recursive https://gitlab.com/8888moe/wiredgram.git wiredgram
 cd wiredgram
 # follow the platform build steps for Linux / Windows / macOS
 ```
