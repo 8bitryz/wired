@@ -80,6 +80,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/system_media_controls_manager.h"
 #include "window/notifications_manager.h"
 #include "window/themes/window_theme.h"
+#include "wiredgram/wiredgram_settings.h"
 #include "ui/widgets/tooltip.h"
 #include "ui/gl/gl_detection.h"
 #include "ui/text/text.h"
@@ -277,6 +278,7 @@ Application::~Application() {
 	if (_saveSettingsTimer && _saveSettingsTimer->isActive()) {
 		Local::writeSettings();
 	}
+	WiredGram::Settings::Global().flush();
 
 	_windowStack.clear();
 	setLastActiveWindow(nullptr);
@@ -578,6 +580,8 @@ void Application::startDomain() {
 }
 
 void Application::startSettingsAndBackground() {
+	WiredGram::Settings::Global().loadFrom(
+		WiredGram::Settings::DefaultPath(cWorkingDir()));
 	Local::rewriteSettingsIfNeeded();
 	Window::Theme::Background()->start();
 	checkSystemDarkMode();

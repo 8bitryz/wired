@@ -14,6 +14,8 @@ set(wiredgram_core_sources
     wiredgram/wiredgram_files.h
     wiredgram/wiredgram_local_database.cpp
     wiredgram/wiredgram_local_database.h
+    wiredgram/wiredgram_settings.cpp
+    wiredgram/wiredgram_settings.h
 )
 
 if (WIREDGRAM_STANDALONE_TESTS)
