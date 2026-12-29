@@ -441,6 +441,211 @@ public:
 	});
 }
 
+[[nodiscard]] QString CheckSearchNameWordsAndUsernames() {
+	const auto picard = WiredGram::HiddenParticipantProfile{
+		.accessHash = 1,
+		.firstName = u"Jean-Luc"_q,
+		.lastName = u"Picard"_q,
+		.username = u"enterprise_cap"_q,
+	};
+	const auto oconnor = WiredGram::HiddenParticipantProfile{
+		.accessHash = 2,
+		.firstName = u"Sarah"_q,
+		.lastName = u"O'Connor"_q,
+		.username = QString(),
+	};
+	const auto elodie = WiredGram::HiddenParticipantProfile{
+		.accessHash = 3,
+		.firstName = u"\u00C9lodie"_q,
+		.lastName = u"M\u00FCller"_q,
+		.username = u"elodie_dev"_q,
+	};
+	const auto ivan = WiredGram::HiddenParticipantProfile{
+		.accessHash = 4,
+		.firstName = u"\u0418\u0432\u0430\u043D"_q,
+		.lastName = u"\u041F\u0435\u0442\u0440\u043E\u0432"_q,
+		.username = u"@ivan_p"_q,
+	};
+
+	using WiredGram::MatchesHiddenParticipantQuery;
+	return FirstFailure({
+		ExpectTrue(
+			"first-name word prefix case-insensitive",
+			MatchesHiddenParticipantQuery(picard, u"JEAN"_q)),
+		ExpectTrue(
+			"hyphen-split second word prefix",
+			MatchesHiddenParticipantQuery(picard, u"luc"_q)),
+		ExpectTrue(
+			"last-name word prefix",
+			MatchesHiddenParticipantQuery(picard, u"Pic"_q)),
+		ExpectTrue(
+			"multi-word query matches across name words",
+			MatchesHiddenParticipantQuery(picard, u"jean pic"_q)
+				&& MatchesHiddenParticipantQuery(picard, u"jean-l"_q)
+				&& MatchesHiddenParticipantQuery(picard, u"luc ent"_q)),
+		ExpectTrue(
+			"multi-word query fails if any word misses",
+			!MatchesHiddenParticipantQuery(picard, u"jean xyz"_q)),
+		ExpectTrue(
+			"apostrophe-split name word matches",
+			MatchesHiddenParticipantQuery(oconnor, u"conn"_q)
+				&& MatchesHiddenParticipantQuery(oconnor, u"o'c"_q)),
+		ExpectTrue(
+			"plain username prefix including underscore",
+			MatchesHiddenParticipantQuery(picard, u"ent"_q)
+				&& MatchesHiddenParticipantQuery(picard, u"ENTERPRISE_C"_q)),
+		ExpectTrue(
+			"@-prefixed username prefix matches case-insensitively",
+			MatchesHiddenParticipantQuery(picard, u"@ENT"_q)
+				&& MatchesHiddenParticipantQuery(picard, u"@enterprise_cap"_q)
+				&& MatchesHiddenParticipantQuery(ivan, u"@ivan_p"_q)),
+		ExpectTrue(
+			"@-prefixed query only matches username, not name-only user",
+			!MatchesHiddenParticipantQuery(picard, u"@jean"_q)
+				&& !MatchesHiddenParticipantQuery(oconnor, u"@sarah"_q)
+				&& !MatchesHiddenParticipantQuery(picard, u"@cap"_q)),
+		ExpectTrue(
+			"non-prefix substrings rejected",
+			!MatchesHiddenParticipantQuery(picard, u"card"_q)
+				&& !MatchesHiddenParticipantQuery(picard, u"cap"_q)
+				&& !MatchesHiddenParticipantQuery(elodie, u"dev"_q)),
+		ExpectTrue(
+			"diacritic folding and Cyrillic case-insensitive prefix",
+			MatchesHiddenParticipantQuery(elodie, u"elod"_q)
+				&& MatchesHiddenParticipantQuery(elodie, u"mul"_q)
+				&& MatchesHiddenParticipantQuery(elodie, u"\u00C9LO"_q)
+				&& MatchesHiddenParticipantQuery(ivan, u"\u0438\u0432"_q)
+				&& MatchesHiddenParticipantQuery(ivan, u"\u041F\u0415\u0422"_q)
+				&& !MatchesHiddenParticipantQuery(ivan, u"\u0432\u0430\u043D"_q)),
+		ExpectTrue(
+			"empty, whitespace, @-only, combining-only, and punctuation-only rejected",
+			!MatchesHiddenParticipantQuery(picard, QString())
+				&& !MatchesHiddenParticipantQuery(picard, u"   "_q)
+				&& !MatchesHiddenParticipantQuery(picard, u"@"_q)
+				&& !MatchesHiddenParticipantQuery(picard, u"\u0301"_q)
+				&& !MatchesHiddenParticipantQuery(picard, u"@\u0301"_q)
+				&& !MatchesHiddenParticipantQuery(picard, u"---"_q)),
+	});
+}
+
+[[nodiscard]] QString CheckSearchDeduplicationOrderingAndToggle() {
+	auto fixture = Fixture();
+	auto store = HiddenParticipantsStore(fixture.settings);
+
+	auto makeObs = [](
+			uint64 userId,
+			int64 seenAt,
+			QString firstName,
+			QString lastName,
+			QString username,
+			uint64 channelId = kChannel) {
+		auto obs = Observation(
+			userId,
+			HiddenParticipantSource::MessageAuthor,
+			seenAt,
+			channelId);
+		obs.profile.firstName = std::move(firstName);
+		obs.profile.lastName = std::move(lastName);
+		obs.profile.username = std::move(username);
+		return obs;
+	};
+
+	store.observe(makeObs(101, 100, u"Alice"_q, u"Admin"_q, u"alice_admin"_q));
+	store.observe(makeObs(102, 200, u"Alice"_q, u"Older"_q, u"alice_old"_q));
+	store.observe(makeObs(103, 300, u"Bob"_q, u"Alice"_q, u"bob_handle"_q));
+	store.observe(makeObs(104, 300, u"Charlie"_q, u"Stone"_q, u"alice_new"_q));
+	store.observe(makeObs(
+		105,
+		400,
+		u"Alice"_q,
+		u"OtherGroup"_q,
+		u"alice_other"_q,
+		kOtherChannel));
+
+	const auto plainMatches = store.searchForChannel(
+		kChannel,
+		u"ali"_q,
+		{ 101, 999 });
+	auto plainIds = std::vector<uint64>();
+	for (const auto &entry : plainMatches) {
+		plainIds.push_back(entry.userId);
+	}
+
+	const auto atMatches = store.searchForChannel(
+		kChannel,
+		u"@alice_"_q,
+		{ 101 });
+	auto atIds = std::vector<uint64>();
+	for (const auto &entry : atMatches) {
+		atIds.push_back(entry.userId);
+	}
+
+	auto dupInput = std::vector<HiddenParticipantEntry>{
+		{
+			.channelId = kChannel,
+			.userId = 0,
+			.profile = { .firstName = u"Alice"_q },
+		},
+		{
+			.channelId = kChannel,
+			.userId = 201,
+			.profile = { .firstName = u"Alice"_q, .username = u"alice1"_q },
+		},
+		{
+			.channelId = kChannel,
+			.userId = 201,
+			.profile = { .firstName = u"Alice"_q, .username = u"alice1"_q },
+		},
+		{
+			.channelId = kChannel,
+			.userId = 202,
+			.profile = { .firstName = u"Alice"_q, .username = u"alice2"_q },
+		},
+	};
+	const auto dedupDirect = WiredGram::SearchHiddenParticipants(
+		dupInput,
+		u"ali"_q,
+		{ 202 },
+		true);
+	const auto disabledDirect = WiredGram::SearchHiddenParticipants(
+		dupInput,
+		u"ali"_q,
+		{},
+		false);
+
+	WiredGram::SetHiddenParticipantsEnabled(false, fixture.settings);
+	const auto whileDisabled = store.searchForChannel(kChannel, u"ali"_q);
+	WiredGram::SetHiddenParticipantsEnabled(true, fixture.settings);
+	const auto afterReenable = store.searchForChannel(
+		kChannel,
+		u"ali"_q,
+		{ 101 });
+
+	return FirstFailure({
+		ExpectTrue(
+			"plain search excludes admin, isolates channel, orders by recency",
+			plainIds == std::vector<uint64>({ 104, 103, 102 })),
+		ExpectTrue(
+			"@-prefixed search excludes admin and non-matching usernames",
+			atIds == std::vector<uint64>({ 104, 102 })),
+		ExpectTrue(
+			"direct search deduplicates duplicate entries and excluded ids",
+			dedupDirect.size() == 1 && dedupDirect[0].userId == 201),
+		ExpectTrue(
+			"direct search returns empty when disabled",
+			disabledDirect.empty()),
+		ExpectTrue(
+			"store search immediately returns empty when toggle disabled",
+			whileDisabled.empty()),
+		ExpectTrue(
+			"store search restores results immediately after toggle re-enabled",
+			afterReenable.size() == 3
+				&& afterReenable[0].userId == 104
+				&& afterReenable[1].userId == 103
+				&& afterReenable[2].userId == 102),
+	});
+}
+
 } // namespace
 
 int main() {
@@ -452,5 +657,10 @@ int main() {
 		{ "leaving_group_purge", &CheckLeavingGroupPurge },
 		{ "lru_cap_and_hydration", &CheckLruCapAndHydration },
 		{ "toggle_pauses_collection", &CheckTogglePausesCollection },
+		{ "search_name_words_and_usernames", &CheckSearchNameWordsAndUsernames },
+		{
+			"search_dedup_ordering_and_toggle",
+			&CheckSearchDeduplicationOrderingAndToggle,
+		},
 	});
 }

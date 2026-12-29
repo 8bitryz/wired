@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_peer_values.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
+#include "history/history.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_single_player.h"
 #include "main/main_session.h"
@@ -54,6 +55,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/rect.h"
 #include "ui/round_rect.h"
 #include "ui/ui_utility.h"
+#include "wiredgram/wiredgram_hidden_participants.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
@@ -136,6 +138,22 @@ public:
 
 	void onParentGeometryChanged();
 
+	[[nodiscard]] bool isCollectingHiddenParticipants() const {
+		return _collectingHiddenParticipants;
+	}
+	void setCollectingHiddenParticipants(bool collecting) {
+		_collectingHiddenParticipants = collecting;
+	}
+	[[nodiscard]] bool shouldSweepHiddenChannel(uint64 channelId) const {
+		return (channelId != 0) && (_sweptHiddenChannelId != channelId);
+	}
+	void markHiddenChannelSwept(uint64 channelId) {
+		_sweptHiddenChannelId = channelId;
+	}
+	void resetSweptHiddenChannel() {
+		_sweptHiddenChannelId = 0;
+	}
+
 private:
 	void paintEvent(QPaintEvent *e) override;
 	void paintStickers(QPainter &p, QRect clip);
@@ -194,6 +212,8 @@ private:
 	bool _previewShown = false;
 	bool _dragSelect = false;
 	bool _adjustShadowLeft = false;
+	bool _collectingHiddenParticipants = false;
+	uint64 _sweptHiddenChannelId = 0;
 
 	const std::unique_ptr<Ui::PathShiftGradient> _pathGradient;
 	StickerPremiumMark _premiumMark;
@@ -304,6 +324,42 @@ FieldAutocomplete::FieldAutocomplete(
 			return;
 		}
 		updateFiltered();
+	}, lifetime());
+
+	auto &hiddenParticipants = _session->wiredgramHiddenParticipants();
+	hiddenParticipants.enabledValue(
+	) | rpl::skip(1) | rpl::on_next([=](bool enabled) {
+		if (enabled && _inner) {
+			_inner->resetSweptHiddenChannel();
+		}
+		if (_hiding
+			|| isHidden()
+			|| (_type != Type::Mentions)
+			|| !_channel
+			|| !_channel->isMegagroup()
+			|| _channel->canViewMembers()) {
+			return;
+		}
+		updateFiltered();
+	}, lifetime());
+
+	hiddenParticipants.changes(
+	) | rpl::on_next([=](const WiredGram::HiddenParticipantChange &change) {
+		if (_inner && _inner->isCollectingHiddenParticipants()) {
+			return;
+		}
+		if (_hiding
+			|| isHidden()
+			|| (_type != Type::Mentions)
+			|| !_channel
+			|| !_channel->isMegagroup()
+			|| _channel->canViewMembers()) {
+			return;
+		}
+		if (change.kind == WiredGram::HiddenParticipantChange::Kind::ClearedAll
+			|| change.channelId == peerToChannel(_channel->id).bare) {
+			updateFiltered();
+		}
 	}, lifetime());
 }
 
@@ -515,6 +571,12 @@ void FieldAutocomplete::updateFiltered(bool resetScroll) {
 		} else if (_channel && _channel->isMegagroup()) {
 			if (!_channel->canViewMembers()) {
 				maxListSize += _channel->mgInfo->admins.size();
+				auto &hiddenStore = _channel->session()
+					.wiredgramHiddenParticipants();
+				if (hiddenStore.enabled()) {
+					maxListSize += hiddenStore.count(
+						peerToChannel(_channel->id).bare);
+				}
 			} else if (!_channel->lastParticipantsRequestNeeded()) {
 				maxListSize += _channel->mgInfo->lastParticipants.size();
 			}
@@ -639,6 +701,38 @@ void FieldAutocomplete::updateFiltered(bool resetScroll) {
 					mrows.reserve(mrows.size() + info->admins.size());
 					for (const auto &userId : info->admins) {
 						const auto user = owner->userLoaded(userId);
+						if (!user
+							|| skipUser(user)
+							|| markMentionCandidateIfExists(user)) {
+							continue;
+						}
+						pushMentionRow(user, Source::MentionCandidate);
+					}
+				}
+				auto &hiddenStore = _channel->session()
+					.wiredgramHiddenParticipants();
+				if (hiddenStore.enabled()) {
+					const auto channelId = peerToChannel(_channel->id).bare;
+					if (_inner && _inner->shouldSweepHiddenChannel(channelId)) {
+						if (const auto history = owner->historyLoaded(_channel)) {
+							_inner->setCollectingHiddenParticipants(true);
+							const auto guard = gsl::finally([&] {
+								if (_inner) {
+									_inner->setCollectingHiddenParticipants(
+										false);
+								}
+							});
+							history->collectLoadedHiddenParticipants();
+							if (_inner) {
+								_inner->markHiddenChannelSwept(channelId);
+							}
+						}
+					}
+					const auto hiddenEntries = hiddenStore.entries(channelId);
+					mrows.reserve(mrows.size() + hiddenEntries.size());
+					for (const auto &entry : hiddenEntries) {
+						const auto user = owner->userMinimalLoaded(
+							UserId(entry.userId));
 						if (!user
 							|| skipUser(user)
 							|| markMentionCandidateIfExists(user)) {

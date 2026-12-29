@@ -64,6 +64,29 @@ constexpr auto kSortByOnlineDelay = crl::time(1000);
 	return !channel || (!channel->isBroadcast() && !channel->isCommunity());
 }
 
+[[nodiscard]] bool MatchesLoadedHiddenParticipant(
+		not_null<UserData*> user,
+		const QString &query) {
+	auto profile = WiredGram::HiddenParticipantProfile{
+		.accessHash = user->accessHash(),
+		.firstName = user->firstName,
+		.lastName = user->lastName,
+		.username = user->username(),
+	};
+	if (WiredGram::MatchesHiddenParticipantQuery(profile, query)) {
+		return true;
+	}
+	for (const auto &username : user->usernames()) {
+		if (username != profile.username) {
+			profile.username = username;
+			if (WiredGram::MatchesHiddenParticipantQuery(profile, query)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 void RemoveAdmin(
 		std::shared_ptr<Ui::Show> show,
 		not_null<ChannelData*> channel,
@@ -1385,6 +1408,7 @@ auto ParticipantsBoxController::saveState() const
 	my->groupByRole = _groupByRole.current();
 	my->adminsPreloaded = _adminsPreloaded;
 	my->wasPreloadingAdmins = (_adminsRequestId != 0);
+	my->wasHiddenParticipantsMode = isHiddenParticipantsMode();
 	my->hiddenAdminUserIds = _hiddenAdminUserIds;
 	if (const auto search = searchController()) {
 		my->searchState = search->saveState();
@@ -1443,6 +1467,8 @@ void ParticipantsBoxController::restoreState(
 			_api.request(requestId).cancel();
 		}
 
+		const auto modeChanged
+			= (my->wasHiddenParticipantsMode != isHiddenParticipantsMode());
 		_additional = std::move(my->additional);
 		_offset = my->offset;
 		_allLoaded = my->allLoaded;
@@ -1452,14 +1478,21 @@ void ParticipantsBoxController::restoreState(
 		if (const auto search = searchController()) {
 			search->restoreState(std::move(my->searchState));
 		}
-		if (my->wasLoading) {
-			loadMoreRows();
-		}
-		if (my->wasPreloadingAdmins) {
-			preloadAdmins();
+		if (!modeChanged) {
+			if (my->wasLoading) {
+				loadMoreRows();
+			}
+			if (my->wasPreloadingAdmins) {
+				preloadAdmins();
+			}
 		}
 		const auto was = _fullCountValue.current();
 		PeerListController::restoreState(std::move(state));
+		if (modeChanged) {
+			unload();
+			rebuild();
+			return;
+		}
 		if (isHiddenParticipantsMode()) {
 			setupHiddenParticipantsMode();
 		}
@@ -1635,6 +1668,11 @@ void ParticipantsBoxController::unload() {
 			delegate()->peerListRowAt(
 				delegate()->peerListFullRowsCount() - 1));
 	}
+	while (delegate()->peerListSearchRowsCount() > 0) {
+		delegate()->peerListRemoveRow(
+			delegate()->peerListSearchRowAt(
+				delegate()->peerListSearchRowsCount() - 1));
+	}
 	if (const auto requestId = base::take(_loadRequestId)) {
 		_api.request(requestId).cancel();
 	}
@@ -1654,6 +1692,10 @@ void ParticipantsBoxController::rebuild() {
 		prepareChatRows(chat);
 	} else {
 		setupHiddenParticipantsMode();
+		if (const auto search = dynamic_cast<ParticipantsBoxSearchController*>(
+				searchController())) {
+			search->reapplyQuery();
+		}
 		loadMoreRows();
 		preloadAdmins();
 	}
@@ -2960,6 +3002,11 @@ void ParticipantsBoxController::setupHiddenParticipantsMode() {
 				if (appendRow(user)) {
 					resort();
 				}
+				if (const auto search
+					= dynamic_cast<ParticipantsBoxSearchController*>(
+						searchController())) {
+					search->addHiddenParticipantIfMatches(user);
+				}
 			}
 			refreshHiddenParticipantsNote();
 			refreshRows();
@@ -2973,17 +3020,34 @@ void ParticipantsBoxController::setupHiddenParticipantsMode() {
 			refreshRows();
 		} else if (change.kind == Kind::ChannelPurged
 			|| change.kind == Kind::ClearedAll) {
-			auto i = 0;
-			while (i < delegate()->peerListFullRowsCount()) {
-				const auto row = delegate()->peerListRowAt(i);
+			const auto shouldRemoveRow = [&](not_null<PeerListRow*> row) {
 				const auto user = row->peer()->asUser();
 				const auto uid = user
 					? peerToUser(user->id).bare
 					: uint64(0);
-				if (uid != 0 && !_hiddenAdminUserIds.contains(uid)) {
+				if (uid == 0) {
+					return false;
+				}
+				return !_hiddenAdminUserIds.contains(uid)
+					&& !_additional.isCreator(user)
+					&& !_additional.adminRights(user).has_value();
+			};
+			auto i = 0;
+			while (i < delegate()->peerListFullRowsCount()) {
+				const auto row = delegate()->peerListRowAt(i);
+				if (shouldRemoveRow(row)) {
 					delegate()->peerListRemoveRow(row);
 				} else {
 					++i;
+				}
+			}
+			auto searchIndex = 0;
+			while (searchIndex < delegate()->peerListSearchRowsCount()) {
+				const auto row = delegate()->peerListSearchRowAt(searchIndex);
+				if (shouldRemoveRow(row)) {
+					delegate()->peerListRemoveRow(row);
+				} else {
+					++searchIndex;
 				}
 			}
 			refreshHiddenParticipantsNote();
@@ -3063,6 +3127,7 @@ void ParticipantsBoxSearchController::searchQuery(const QString &query) {
 		_allLoaded = false;
 		if (!_query.isEmpty() && !searchInCache()) {
 			_timer.callOnce(AutoSearchTimeout);
+			addHiddenParticipantsResults();
 		} else {
 			_timer.cancel();
 		}
@@ -3159,10 +3224,12 @@ bool ParticipantsBoxSearchController::loadMoreRows() {
 			const MTPchannels_ChannelParticipants &result,
 			mtpRequestId requestId) {
 		searchDone(requestId, result, perPage);
-	}).fail([=](const MTP::Error &error, mtpRequestId requestId) {
+	}).fail([=](const MTP::Error &, mtpRequestId requestId) {
+		_queries.erase(requestId);
 		if (_requestId == requestId) {
 			_requestId = 0;
 			_allLoaded = true;
+			addHiddenParticipantsResults();
 			delegate()->peerListSearchRefreshRows();
 		}
 	}).send();
@@ -3205,6 +3272,7 @@ void ParticipantsBoxSearchController::searchDone(
 	}
 
 	_requestId = 0;
+	auto serverUserIds = std::vector<uint64>();
 	result.match([&](const MTPDchannels_channelParticipants &data) {
 		const auto &list = data.vparticipants().v;
 		if (list.size() < requestedCount) {
@@ -3216,11 +3284,15 @@ void ParticipantsBoxSearchController::searchDone(
 		const auto overrideRole = (_role == Role::Admins)
 			? Role::Members
 			: _role;
+		serverUserIds.reserve(list.size());
 		for (const auto &data : list) {
 			const auto user = _additional->applyParticipant(
 				Api::ChatParticipant(data, _channel),
 				overrideRole);
 			if (user) {
+				if (const auto asUser = user->asUser()) {
+					serverUserIds.push_back(peerToUser(asUser->id).bare);
+				}
 				delegate()->peerListSearchAddRow(user);
 			}
 		}
@@ -3229,7 +3301,66 @@ void ParticipantsBoxSearchController::searchDone(
 		_allLoaded = true;
 	});
 
+	addHiddenParticipantsResults(serverUserIds);
 	delegate()->peerListSearchRefreshRows();
+}
+
+void ParticipantsBoxSearchController::reapplyQuery() {
+	if (_query.isEmpty()) {
+		return;
+	}
+	if (!isLoading() && _cache.contains(_query)) {
+		_offset = 0;
+		_allLoaded = false;
+		searchInCache();
+	} else {
+		addHiddenParticipantsResults();
+		delegate()->peerListSearchRefreshRows();
+	}
+}
+
+void ParticipantsBoxSearchController::addHiddenParticipantIfMatches(
+		not_null<UserData*> user) {
+	if (_query.isEmpty() || !isHiddenParticipantsMode()) {
+		return;
+	}
+	if (MatchesLoadedHiddenParticipant(user, _query)) {
+		delegate()->peerListSearchAddRow(user);
+	}
+}
+
+bool ParticipantsBoxSearchController::isHiddenParticipantsMode() const {
+	return (_role == Role::Profile || _role == Role::Members)
+		&& _channel->isMegagroup()
+		&& !_channel->canViewMembers()
+		&& (_channel->flags() & ChannelDataFlag::ParticipantsHidden)
+		&& WiredGram::HiddenParticipantsEnabled();
+}
+
+void ParticipantsBoxSearchController::addHiddenParticipantsResults(
+		const std::vector<uint64> &excludeUserIds) {
+	if (_query.isEmpty() || !isHiddenParticipantsMode()) {
+		return;
+	}
+	auto &store = _channel->session().wiredgramHiddenParticipants();
+	if (!store.enabled()) {
+		return;
+	}
+	const auto channelId = peerToChannel(_channel->id).bare;
+	auto excluded = base::flat_set<uint64>(
+		excludeUserIds.begin(),
+		excludeUserIds.end());
+	auto &owner = _channel->owner();
+	for (const auto &entry : store.entries(channelId)) {
+		if (entry.userId == 0 || excluded.contains(entry.userId)) {
+			continue;
+		}
+		const auto user = owner.userMinimalLoaded(UserId(entry.userId));
+		if (user && MatchesLoadedHiddenParticipant(user, _query)) {
+			excluded.insert(entry.userId);
+			delegate()->peerListSearchAddRow(user);
+		}
+	}
 }
 
 void EditCustomRankBox(

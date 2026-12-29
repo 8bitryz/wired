@@ -145,6 +145,16 @@ bool SetHiddenParticipantsEnabled(
 	const std::vector<HiddenParticipantEntry> &discovered,
 	bool enabled);
 
+[[nodiscard]] bool MatchesHiddenParticipantQuery(
+	const HiddenParticipantProfile &profile,
+	const QString &query);
+
+[[nodiscard]] std::vector<HiddenParticipantEntry> SearchHiddenParticipants(
+	const std::vector<HiddenParticipantEntry> &discovered,
+	const QString &query,
+	const std::vector<uint64> &excludeUserIds,
+	bool enabled);
+
 class HiddenParticipantsStore final {
 public:
 	explicit HiddenParticipantsStore(
@@ -185,6 +195,10 @@ public:
 	[[nodiscard]] HiddenParticipantMergeResult mergeForChannel(
 		uint64 channelId,
 		const std::vector<uint64> &adminUserIds) const;
+	[[nodiscard]] std::vector<HiddenParticipantEntry> searchForChannel(
+		uint64 channelId,
+		const QString &query,
+		const std::vector<uint64> &excludeUserIds = {}) const;
 
 	[[nodiscard]] rpl::producer<HiddenParticipantChange> changes() const;
 	[[nodiscard]] rpl::producer<HiddenParticipantChange> channelChanges(

@@ -267,6 +267,7 @@ private:
 		bool groupByRole = false;
 		bool adminsPreloaded = false;
 		bool wasPreloadingAdmins = false;
+		bool wasHiddenParticipantsMode = false;
 		base::flat_set<uint64> hiddenAdminUserIds;
 		ParticipantsAdditionalData additional;
 		rpl::lifetime lifetime;
@@ -374,6 +375,8 @@ public:
 	void searchQuery(const QString &query) override;
 	bool isLoading() override;
 	bool loadMoreRows() override;
+	void reapplyQuery();
+	void addHiddenParticipantIfMatches(not_null<UserData*> user);
 
 	std::unique_ptr<SavedStateBase> saveState() const override;
 	void restoreState(std::unique_ptr<SavedStateBase> state) override;
@@ -400,6 +403,9 @@ private:
 		mtpRequestId requestId,
 		const MTPchannels_ChannelParticipants &result,
 		int requestedCount);
+	[[nodiscard]] bool isHiddenParticipantsMode() const;
+	void addHiddenParticipantsResults(
+		const std::vector<uint64> &excludeUserIds = {});
 
 	not_null<ChannelData*> _channel;
 	Role _role = Role::Restricted;
