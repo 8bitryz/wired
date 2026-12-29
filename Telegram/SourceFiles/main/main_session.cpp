@@ -72,6 +72,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wiredgram/wiredgram_expiring_media.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 #include "wiredgram/wiredgram_hidden_participants.h"
+#include "wiredgram/wiredgram_hidden_participants_bridge.h"
+#include "wiredgram/wiredgram_hidden_participants_persistence.h"
 #include "wiredgram/wiredgram_settings.h"
 
 #include "styles/style_layers.h"
@@ -133,6 +135,9 @@ Session::Session(
 	_userId.bare,
 	local().wiredgramDatabase(),
 	local().wiredgramExpiringMediaPath()))
+, _wiredgramHiddenParticipantsPersistence(
+	std::make_unique<WiredGram::SqlHiddenParticipantsPersistence>(
+		local().wiredgramDatabase()))
 , _wiredgramHiddenParticipants(
 	std::make_unique<WiredGram::HiddenParticipantsStore>(
 		WiredGram::Settings::Global()))
@@ -217,6 +222,9 @@ Session::Session(
 , _saveSettingsTimer([=] { saveSettings(); }) {
 	Expects(_settings != nullptr);
 
+	_wiredgramHiddenParticipants->setPersistence(
+		_wiredgramHiddenParticipantsPersistence.get());
+
 	_wiredgramEditHistory->pruneExpired(int64(base::unixtime::now()));
 	_wiredgramEditHistory->markConfigChanges(
 	) | rpl::on_next([=] {
@@ -298,6 +306,15 @@ Session::Session(
 				});
 			saveSettingsDelayed();
 		}
+
+		_wiredgramHiddenParticipants->enabledValue(
+		) | rpl::filter([](bool enabled) {
+			return enabled;
+		}) | rpl::on_next([=] {
+			WiredGram::HydrateHiddenParticipants(
+				this,
+				*_wiredgramHiddenParticipantsPersistence);
+		}, _lifetime);
 	}, [=] {
 		// Storage::Account uses Main::Account::session() in those methods.
 		// So they can't be called during Main::Session construction.
@@ -401,6 +418,7 @@ void Session::finishLogout() {
 }
 
 Session::~Session() {
+	_wiredgramHiddenParticipants->setPersistence(nullptr);
 	Wallet::CloseWallet(this);
 	unlockTerms();
 	data().clear();

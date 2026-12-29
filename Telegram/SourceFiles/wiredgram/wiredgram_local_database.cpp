@@ -1575,6 +1575,33 @@ auto LocalDatabase::listHiddenParticipants(
 	return { {}, std::move(rows) };
 }
 
+auto LocalDatabase::listHiddenParticipantChannelIds() const
+-> DbResult<std::vector<uint64>> {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return { NotOpenError(), {} };
+	}
+	auto stmt = Statement();
+	const auto sql = "SELECT DISTINCT channel_id "
+		"FROM hidden_participants "
+		"ORDER BY channel_id ASC;";
+	if (const auto status = stmt.prepare(_db, sql); !status) {
+		return { status, {} };
+	}
+	auto ids = std::vector<uint64>();
+	while (true) {
+		const auto rc = sqlite3_step(stmt.get());
+		if (rc == SQLITE_DONE) {
+			break;
+		}
+		if (rc != SQLITE_ROW) {
+			return { SqliteError(_db), {} };
+		}
+		ids.push_back(FromSqlUint64(sqlite3_column_int64(stmt.get(), 0)));
+	}
+	return { {}, std::move(ids) };
+}
+
 DbStatus LocalDatabase::deleteHiddenParticipant(
 		uint64 channelId,
 		uint64 userId) {
@@ -1615,6 +1642,14 @@ DbStatus LocalDatabase::deleteHiddenParticipantsForChannel(uint64 channelId) {
 		return SqliteError(_db);
 	}
 	return {};
+}
+
+DbStatus LocalDatabase::deleteAllHiddenParticipants() {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return NotOpenError();
+	}
+	return ExecSql(_db, "DELETE FROM hidden_participants;");
 }
 
 DbResult<int> LocalDatabase::evictHiddenParticipantsToLimit(

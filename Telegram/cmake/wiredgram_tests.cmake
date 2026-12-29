@@ -81,6 +81,13 @@ wiredgram_add_unit_test(test_wiredgram_hidden_participants
         wiredgram/tests/test_wiredgram_hidden_participants.cpp
 )
 
+wiredgram_add_unit_test(test_wiredgram_hidden_participants_persistence
+    SOURCES
+        wiredgram/tests/test_wiredgram_hidden_participants_persistence.cpp
+    EXTRA_LIBS
+        tdesktop::wiredgram_sqlite
+)
+
 wiredgram_add_unit_test(test_wiredgram_icon_seam
     SOURCES
         wiredgram/tests/test_wiredgram_icon_seam.cpp

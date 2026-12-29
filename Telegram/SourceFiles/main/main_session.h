@@ -95,6 +95,7 @@ class EditHistoryArchive;
 class ExpiringMediaArchive;
 class GhostModePolicy;
 class HiddenParticipantsStore;
+class SqlHiddenParticipantsPersistence;
 } // namespace WiredGram
 
 namespace Main {
@@ -353,6 +354,8 @@ private:
 	const std::unique_ptr<WiredGram::EditHistoryArchive> _wiredgramEditHistory;
 	const std::unique_ptr<WiredGram::ExpiringMediaArchive>
 		_wiredgramExpiringMedia;
+	const std::unique_ptr<WiredGram::SqlHiddenParticipantsPersistence>
+		_wiredgramHiddenParticipantsPersistence;
 	const std::unique_ptr<WiredGram::HiddenParticipantsStore>
 		_wiredgramHiddenParticipants;
 	const std::unique_ptr<Data::Changes> _changes;

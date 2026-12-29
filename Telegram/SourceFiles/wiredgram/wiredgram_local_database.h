@@ -254,11 +254,14 @@ public:
 	[[nodiscard]] auto listHiddenParticipants(
 		const HiddenParticipantQuery &query) const
 	-> DbResult<std::vector<HiddenParticipantRecord>>;
+	[[nodiscard]] auto listHiddenParticipantChannelIds() const
+	-> DbResult<std::vector<uint64>>;
 	[[nodiscard]] DbStatus deleteHiddenParticipant(
 		uint64 channelId,
 		uint64 userId);
 	[[nodiscard]] DbStatus deleteHiddenParticipantsForChannel(
 		uint64 channelId);
+	[[nodiscard]] DbStatus deleteAllHiddenParticipants();
 	[[nodiscard]] DbResult<int> evictHiddenParticipantsToLimit(
 		uint64 channelId,
 		int maxPerChannel);

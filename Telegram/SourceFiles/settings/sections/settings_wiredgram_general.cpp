@@ -8,15 +8,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/sections/settings_wiredgram_general.h"
 
 #include "lang/lang_keys.h"
+#include "main/main_session.h"
 #include "settings/sections/settings_wiredgram.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/widgets/buttons.h"
 #include "ui/wrap/vertical_layout.h"
+#include "window/window_session_controller.h"
 #include "wiredgram/wiredgram_local_premium.h"
 #include "wiredgram/wiredgram_hidden_participants.h"
 #include "wiredgram/wiredgram_registration_date.h"
 
+#include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
 
@@ -230,6 +234,45 @@ void BuildHiddenParticipantsSection(SectionBuilder &builder) {
 			WiredGram::SetHiddenParticipantsEnabled(checked);
 		}, toggle->lifetime());
 	}
+	const auto controller = builder.controller();
+	builder.addButton({
+		.id = u"wiredgram/general/hidden_participants/clear_cache"_q,
+		.title = tr::lng_settings_wiredgram_hidden_participants_clear(),
+		.st = &st::settingsAttentionButton,
+		.onClick = [=] {
+			if (!controller) {
+				return;
+			}
+			const auto weak = base::make_weak(controller);
+			controller->show(Ui::MakeConfirmBox({
+				.text = tr::lng_settings_wiredgram_hidden_participants_clear_confirm(),
+				.confirmed = [=](Fn<void()> close) {
+					if (const auto strong = weak.get()) {
+						strong->session()
+							.wiredgramHiddenParticipants()
+							.clearAll();
+						close();
+						strong->showToast(
+							tr::lng_settings_wiredgram_hidden_participants_cleared(
+								tr::now));
+					} else {
+						close();
+					}
+				},
+				.confirmText = tr::lng_settings_wiredgram_hidden_participants_clear_button(),
+				.confirmStyle = &st::attentionBoxButton,
+			}));
+		},
+		.keywords = {
+			u"wiredgram"_q,
+			u"hidden participant"_q,
+			u"hidden participants"_q,
+			u"clear"_q,
+			u"cache"_q,
+			u"wipe"_q,
+			u"delete"_q,
+		},
+	});
 	builder.addSkip();
 	builder.addDividerText(
 		tr::lng_settings_wiredgram_hidden_participants_about());

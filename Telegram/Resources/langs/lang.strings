@@ -9913,6 +9913,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_wiredgram_registration_date_about" = "Display account creation dates in profiles using server data and local User ID estimates.";
 "lng_settings_wiredgram_hidden_participants" = "Hidden Participants";
 "lng_settings_wiredgram_hidden_participants_about" = "Passively discover and list members of groups whose participant list is hidden by the server.";
+"lng_settings_wiredgram_hidden_participants_clear" = "Clear Hidden Participants Cache";
+"lng_settings_wiredgram_hidden_participants_clear_confirm" = "Clear all locally cached hidden group participants for this account? Passively discovered members will need to be observed again.";
+"lng_settings_wiredgram_hidden_participants_clear_button" = "Clear";
+"lng_settings_wiredgram_hidden_participants_cleared" = "Hidden participants cache cleared.";
 "lng_profile_hidden_participants_note#one" = "Member list is hidden. Showing admins and {count} discovered member.";
 "lng_profile_hidden_participants_note#other" = "Member list is hidden. Showing admins and {count} discovered members.";
 "lng_profile_hidden_participants_note_empty" = "Member list is hidden. Showing admins; active members will appear as they are seen.";
