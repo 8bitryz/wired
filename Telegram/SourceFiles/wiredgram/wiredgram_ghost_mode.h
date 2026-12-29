@@ -371,7 +371,7 @@ public:
 		uint64 peerId,
 		int64 topicId,
 		int64 serverReadTillMsgId) const;
-	[[nodiscard]] int64 reconcileReadWatermark(
+	int64 reconcileReadWatermark(
 		uint64 peerId,
 		int64 topicId,
 		int64 serverReadTillMsgId);

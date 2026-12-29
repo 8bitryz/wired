@@ -927,7 +927,7 @@ void Histories::sendReadRequests() {
 			next = state.willReadWhen;
 		}
 	}
-	for (const auto history : ready) {
+	for (const auto &history : ready) {
 		if (const auto state = lookup(history)
 			; state && state->willReadTill && state->willReadWhen <= now) {
 			sendReadRequest(history, *state);
