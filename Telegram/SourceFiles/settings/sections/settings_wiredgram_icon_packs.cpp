@@ -111,7 +111,7 @@ void ToggleButton::onStateChanged(State was, StateChangeSource source) {
 }
 
 void ToggleButton::paintEvent(QPaintEvent *) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	const auto toggleSize = _toggle.getSize();
 	const auto x = (width() - toggleSize.width()) / 2;
 	const auto y = (height() - toggleSize.height()) / 2;
@@ -247,7 +247,7 @@ int IconPackRow::resizeGetHeight(int newWidth) {
 }
 
 void IconPackRow::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	const auto over = isOver() || isDown();
 	p.fillRect(
 		e->rect(),
@@ -432,7 +432,7 @@ int DefaultFallbackRow::resizeGetHeight(int) {
 }
 
 void DefaultFallbackRow::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	p.fillRect(e->rect(), st::settingsButton.textBg);
 
 	const auto leftPad = st::settingsButtonNoIcon.padding.left();

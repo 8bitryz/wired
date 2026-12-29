@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "boxes/abstract_box.h"
 #include "core/application.h"
+#include "data/data_chat_participant_status.h"
 #include "lang/lang_keys.h"
 #include "ui/basic_click_handlers.h"
 #include "ui/boxes/confirm_box.h"
@@ -205,7 +206,7 @@ void IconPackPreviewGrid::paintEvent(QPaintEvent *e) {
 	if (_tinted.empty() || _columns <= 0 || _tileSize <= 0) {
 		return;
 	}
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	auto hq = PainterHighQualityEnabler(p);
 	const auto radius = st::wiredgramPackPreviewTileRadius;
 	const auto count = int(_tinted.size());
