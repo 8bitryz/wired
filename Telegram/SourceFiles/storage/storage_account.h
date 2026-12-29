@@ -110,6 +110,7 @@ public:
 		return _basePath;
 	}
 	[[nodiscard]] QString wiredgramDatabasePath() const;
+	[[nodiscard]] QString wiredgramExpiringMediaPath() const;
 	[[nodiscard]] WiredGram::LocalDatabase *wiredgramDatabase();
 	void closeWiredGramDatabase();
 

@@ -69,6 +69,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 #include "wiredgram/wiredgram_deleted_archive.h"
 #include "wiredgram/wiredgram_edit_history.h"
+#include "wiredgram/wiredgram_expiring_media.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 #include "wiredgram/wiredgram_hidden_participants.h"
 #include "wiredgram/wiredgram_settings.h"
@@ -127,6 +128,11 @@ Session::Session(
 	WiredGram::Settings::Global(),
 	_userId.bare,
 	local().wiredgramDatabase()))
+, _wiredgramExpiringMedia(std::make_unique<WiredGram::ExpiringMediaArchive>(
+	WiredGram::Settings::Global(),
+	_userId.bare,
+	local().wiredgramDatabase(),
+	local().wiredgramExpiringMediaPath()))
 , _wiredgramHiddenParticipants(
 	std::make_unique<WiredGram::HiddenParticipantsStore>(
 		WiredGram::Settings::Global()))
@@ -228,6 +234,19 @@ Session::Session(
 					PeerId(key.first),
 					MsgId(key.second))) {
 				_data->requestItemResize(item);
+			}
+		} else if (const auto history = _data->historyLoaded(PeerId(key.first))) {
+			history->forceFullResize();
+		}
+	}, _lifetime);
+	_wiredgramExpiringMedia->entriesChanged(
+	) | rpl::on_next([=](const std::pair<uint64, int64> &key) {
+		if (key.second > 0) {
+			if (const auto item = _data->message(
+					PeerId(key.first),
+					MsgId(key.second))) {
+				_data->requestItemResize(item);
+				_data->requestItemRepaint(item);
 			}
 		} else if (const auto history = _data->historyLoaded(PeerId(key.first))) {
 			history->forceFullResize();
@@ -373,6 +392,7 @@ void Session::finishLogout() {
 	_wiredgramGhost->clearLocalState();
 	_wiredgramDeletedArchive->clearLocalState();
 	_wiredgramEditHistory->clearLocalState();
+	_wiredgramExpiringMedia->clearLocalState();
 	_wiredgramHiddenParticipants->clearAll();
 	data().stories().drafts().clear();
 	data().stories().editSources().clear();

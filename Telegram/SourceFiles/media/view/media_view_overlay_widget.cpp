@@ -112,6 +112,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/themes/window_theme_preview.h"
 #include "window/window_controller.h"
 #include "window/window_peer_menu.h"
+#include "wiredgram/wiredgram_expiring_media_bridge.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_calls.h"
@@ -1410,7 +1411,10 @@ void OverlayWidget::markTimedMediaRead() {
 	const auto item = _message;
 	if (!item || !item->isTtlCoveredMedia()) {
 		return;
-	} else if (item->isIncomingUnreadMedia()) {
+	}
+	WiredGram::EnsurePreservedExpiringMediaLoaded(item);
+	WiredGram::CaptureExpiringItemMedia(item);
+	if (item->isIncomingUnreadMedia()) {
 		item->history()->session().api().markContentsRead(item);
 	}
 }

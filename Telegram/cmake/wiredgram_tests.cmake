@@ -245,6 +245,13 @@ wiredgram_add_unit_test(test_wiredgram_edit_history
         tdesktop::wiredgram_sqlite
 )
 
+wiredgram_add_unit_test(test_wiredgram_expiring_media
+    SOURCES
+        wiredgram/tests/test_wiredgram_expiring_media.cpp
+    EXTRA_LIBS
+        tdesktop::wiredgram_sqlite
+)
+
 wiredgram_add_unit_test(test_wiredgram_ghost_mode
     SOURCES
         wiredgram/tests/test_wiredgram_ghost_mode.cpp

@@ -2976,6 +2976,8 @@ PRIVATE
     wiredgram/wiredgram_deleted_archive_bridge.h
     wiredgram/wiredgram_edit_history_bridge.cpp
     wiredgram/wiredgram_edit_history_bridge.h
+    wiredgram/wiredgram_expiring_media_bridge.cpp
+    wiredgram/wiredgram_expiring_media_bridge.h
     wiredgram/wiredgram_icon_pack_preview.cpp
     wiredgram/wiredgram_icon_pack_preview.h
     wiredgram/wiredgram_icon_pack_runtime.cpp

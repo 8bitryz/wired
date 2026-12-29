@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wiredgram/wiredgram_deleted_archive.h"
 #include "wiredgram/wiredgram_edit_history.h"
 #include "wiredgram/wiredgram_edit_history_bridge.h"
+#include "wiredgram/wiredgram_expiring_media_bridge.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_credits.h"
@@ -158,6 +159,7 @@ bool BottomInfo::isWide() const {
 	return (_data.flags & Data::Flag::Edited)
 		|| (_data.flags & Data::Flag::WiredGramEdited)
 		|| (_data.flags & Data::Flag::WiredGramDeleted)
+		|| (_data.flags & Data::Flag::WiredGramBurnt)
 		|| _data.scheduleRepeatPeriod
 		|| !_data.author.isEmpty()
 		|| !_views.isEmpty()
@@ -556,6 +558,12 @@ void BottomInfo::layoutDateText() {
 	const auto deletedPrefix = !deletedMark.isEmpty()
 		? (deletedMark + ' ')
 		: QString();
+	const auto burntMark = (_data.flags & Data::Flag::WiredGramBurnt)
+		? tr::lng_wiredgram_expiring_burnt_mark(tr::now).trimmed()
+		: QString();
+	const auto burntPrefix = !burntMark.isEmpty()
+		? (burntMark + ' ')
+		: QString();
 	const auto author = _data.author;
 	const auto prefix = !author.isEmpty() ? u", "_q : QString();
 	const auto dateBody = editedPrimary
@@ -564,7 +572,7 @@ void BottomInfo::layoutDateText() {
 			& (Data::Flag::ForwardedDate | Data::Flag::FullDate))
 		? Ui::FormatDateTimeSavedFrom(_data.date)
 		: QLocale().toString(_data.date.time(), QLocale::ShortFormat));
-	const auto date = deletedPrefix + dateBody;
+	const auto date = deletedPrefix + burntPrefix + dateBody;
 	const auto afterAuthor = prefix + date;
 	const auto iconExtraWidth = useEditedIcon
 		? (st::historyWiredGramEditedIconEmoji.icon.width()
@@ -606,6 +614,9 @@ void BottomInfo::layoutDateText() {
 		}
 		if (!deletedPrefix.isEmpty()) {
 			marked.append(deletedPrefix);
+		}
+		if (!burntPrefix.isEmpty()) {
+			marked.append(burntPrefix);
 		}
 		if (useEditedIcon) {
 			marked.append(
@@ -752,6 +763,9 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 	}
 	if (WiredGram::HasSavedEditHistory(item)) {
 		result.flags |= Flag::WiredGramEdited;
+	}
+	if (WiredGram::IsExpiredPreservedItem(item)) {
+		result.flags |= Flag::WiredGramBurnt;
 	}
 	if (item->isPinned() && message->context() != Context::Pinned) {
 		result.flags |= Flag::Pinned;

@@ -9844,9 +9844,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_menu_wiredgram_sread" = "Read All on Server (SRead)";
 "lng_mac_menu_wiredgram_ghost_mode" = "Ghost Mode";
 "lng_settings_wiredgram_message_archive" = "Message Archive";
-"lng_settings_wiredgram_message_archive_about" = "Preserve deleted messages and prior edit revisions in encrypted local storage.";
+"lng_settings_wiredgram_message_archive_about" = "Preserve deleted messages, edit revisions, and expiring (TTL / View Once) media in encrypted local storage.";
 "lng_settings_wiredgram_archive_save_deleted" = "Save Deleted Messages";
 "lng_settings_wiredgram_archive_save_edits" = "Save Edit History";
+"lng_settings_wiredgram_archive_save_expiring" = "Save Expiring / TTL (View Once) Messages & Media";
 "lng_settings_wiredgram_archive_include_channels" = "Include Channels";
 "lng_settings_wiredgram_archive_fade" = "Fade Deleted Messages";
 "lng_settings_wiredgram_archive_mark" = "Deleted Mark";
@@ -9861,6 +9862,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_wiredgram_archive_retention_title" = "Archive retention";
 "lng_settings_wiredgram_archive_retention_forever" = "Forever";
 "lng_context_wiredgram_edit_history" = "Edit History";
+"lng_context_wiredgram_burn" = "Burn";
+"lng_wiredgram_expiring_burnt_mark" = "burnt";
 "lng_wiredgram_edit_history_title" = "Edit History";
 "lng_wiredgram_edit_history_count#one" = "{count} saved revision";
 "lng_wiredgram_edit_history_count#other" = "{count} saved revisions";

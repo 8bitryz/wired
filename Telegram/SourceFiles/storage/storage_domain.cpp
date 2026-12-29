@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_account.h"
 #include "tgw/tgw_storage.h"
 #include "wiredgram/wiredgram_account_safety.h"
+#include "wiredgram/wiredgram_expiring_media.h"
 #include "wiredgram/wiredgram_local_database.h"
 
 namespace Storage {
@@ -845,6 +846,13 @@ void Domain::startFromScratch() {
 			BaseGlobalPath(),
 			_dataName); !status) {
 		LOG(("WiredGram Error: could not remove domain local databases: %1"
+			).arg(status.message));
+	}
+	if (const auto status
+			= WiredGram::ExpiringMediaArchive::RemoveDomainDirectories(
+				BaseGlobalPath(),
+				_dataName); !status) {
+		LOG(("WiredGram Error: could not remove domain TTL media: %1"
 			).arg(status.message));
 	}
 	*_keyData = KeyData();

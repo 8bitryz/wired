@@ -16,6 +16,8 @@ set(wiredgram_core_sources
     wiredgram/wiredgram_deleted_archive.h
     wiredgram/wiredgram_edit_history.cpp
     wiredgram/wiredgram_edit_history.h
+    wiredgram/wiredgram_expiring_media.cpp
+    wiredgram/wiredgram_expiring_media.h
     wiredgram/wiredgram_files.cpp
     wiredgram/wiredgram_files.h
     wiredgram/wiredgram_ghost_mode.cpp

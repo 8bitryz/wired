@@ -96,13 +96,31 @@ CREATE INDEX IF NOT EXISTS idx_hidden_participants_channel_last_seen
 	ON hidden_participants (channel_id, last_seen_at DESC, user_id DESC);
 )sql";
 
+constexpr auto kMigrationV2Sql = R"sql(
+CREATE TABLE IF NOT EXISTS expiring_media (
+	peer_id INTEGER NOT NULL,
+	topic_id INTEGER NOT NULL DEFAULT 0,
+	msg_id INTEGER NOT NULL,
+	stored_at INTEGER NOT NULL,
+	last_accessed_at INTEGER NOT NULL,
+	byte_size INTEGER NOT NULL,
+	payload BLOB NOT NULL,
+	PRIMARY KEY (peer_id, msg_id)
+);
+CREATE INDEX IF NOT EXISTS idx_expiring_media_lru
+	ON expiring_media (last_accessed_at ASC, stored_at ASC, peer_id ASC, msg_id ASC);
+CREATE INDEX IF NOT EXISTS idx_expiring_media_peer
+	ON expiring_media (peer_id, msg_id);
+)sql";
+
 struct MigrationStep {
 	int version = 0;
 	const char *sql = nullptr;
 };
 
-constexpr auto kMigrations = std::array<MigrationStep, 1>{{
+constexpr auto kMigrations = std::array<MigrationStep, 2>{{
 	{ 1, kMigrationV1Sql },
+	{ 2, kMigrationV2Sql },
 }};
 
 void FillRandomBytes(char *dst, qsizetype size) {
@@ -487,6 +505,11 @@ QString LocalDatabase::journalMode() const {
 	}
 	const auto result = QuerySingleText(_db, "PRAGMA journal_mode;");
 	return result ? result.value : QString();
+}
+
+std::shared_ptr<const PayloadCipher> LocalDatabase::payloadCipher() const {
+	auto lock = std::scoped_lock(_mutex);
+	return _cipher;
 }
 
 DbStatus LocalDatabase::configurePragmasLocked() {
@@ -1640,6 +1663,344 @@ DbResult<int64> LocalDatabase::countHiddenParticipants(
 			stmt.get(),
 			1,
 			ToSqlInt64(*channelId)) != SQLITE_OK) {
+		return { SqliteError(_db), 0 };
+	}
+	if (sqlite3_step(stmt.get()) != SQLITE_ROW) {
+		return { SqliteError(_db), 0 };
+	}
+	return { {}, sqlite3_column_int64(stmt.get(), 0) };
+}
+
+DbStatus LocalDatabase::upsertExpiringMedia(
+		const ExpiringMediaRecord &record) {
+	if (!record.peerId || record.msgId <= 0 || record.byteSize < 0) {
+		return {
+			DbError::InvalidArgument,
+			u"Invalid expiring media key or size"_q,
+		};
+	}
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return NotOpenError();
+	}
+	const auto encrypted = encryptLocked(record.payload);
+	if (!encrypted) {
+		return encrypted.status;
+	}
+	auto stmt = Statement();
+	const auto sql = "INSERT INTO expiring_media "
+		"(peer_id, topic_id, msg_id, stored_at, last_accessed_at, byte_size, payload) "
+		"VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) "
+		"ON CONFLICT(peer_id, msg_id) DO UPDATE SET "
+		"topic_id = excluded.topic_id, "
+		"stored_at = excluded.stored_at, "
+		"last_accessed_at = excluded.last_accessed_at, "
+		"byte_size = excluded.byte_size, "
+		"payload = excluded.payload;";
+	if (const auto status = stmt.prepare(_db, sql); !status) {
+		return status;
+	}
+	if (sqlite3_bind_int64(stmt.get(), 1, ToSqlInt64(record.peerId)) != SQLITE_OK
+		|| sqlite3_bind_int64(stmt.get(), 2, record.topicId) != SQLITE_OK
+		|| sqlite3_bind_int64(stmt.get(), 3, record.msgId) != SQLITE_OK
+		|| sqlite3_bind_int64(stmt.get(), 4, record.storedAt) != SQLITE_OK
+		|| sqlite3_bind_int64(stmt.get(), 5, record.lastAccessedAt) != SQLITE_OK
+		|| sqlite3_bind_int64(stmt.get(), 6, record.byteSize) != SQLITE_OK
+		|| !BindBlob(stmt.get(), 7, encrypted.value)) {
+		return SqliteError(_db);
+	}
+	if (sqlite3_step(stmt.get()) != SQLITE_DONE) {
+		return SqliteError(_db);
+	}
+	return {};
+}
+
+DbResult<ExpiringMediaRecord> LocalDatabase::findExpiringMedia(
+		uint64 peerId,
+		int64 msgId) const {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return { NotOpenError(), {} };
+	}
+	auto stmt = Statement();
+	const auto sql = "SELECT peer_id, topic_id, msg_id, stored_at, "
+		"last_accessed_at, byte_size, payload "
+		"FROM expiring_media WHERE peer_id = ?1 AND msg_id = ?2;";
+	if (const auto status = stmt.prepare(_db, sql); !status) {
+		return { status, {} };
+	}
+	if (sqlite3_bind_int64(stmt.get(), 1, ToSqlInt64(peerId)) != SQLITE_OK
+		|| sqlite3_bind_int64(stmt.get(), 2, msgId) != SQLITE_OK) {
+		return { SqliteError(_db), {} };
+	}
+	const auto rc = sqlite3_step(stmt.get());
+	if (rc == SQLITE_DONE) {
+		return { { DbError::NotFound, u"Expiring media not found"_q }, {} };
+	}
+	if (rc != SQLITE_ROW) {
+		return { SqliteError(_db), {} };
+	}
+	const auto decrypted = decryptLocked(ReadBlobColumn(stmt.get(), 6));
+	if (!decrypted) {
+		return { decrypted.status, {} };
+	}
+	return {
+		{},
+		ExpiringMediaRecord{
+			.peerId = FromSqlUint64(sqlite3_column_int64(stmt.get(), 0)),
+			.topicId = sqlite3_column_int64(stmt.get(), 1),
+			.msgId = sqlite3_column_int64(stmt.get(), 2),
+			.storedAt = sqlite3_column_int64(stmt.get(), 3),
+			.lastAccessedAt = sqlite3_column_int64(stmt.get(), 4),
+			.byteSize = sqlite3_column_int64(stmt.get(), 5),
+			.payload = decrypted.value,
+		},
+	};
+}
+
+DbStatus LocalDatabase::touchExpiringMedia(
+		uint64 peerId,
+		int64 msgId,
+		int64 lastAccessedAt) {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return NotOpenError();
+	}
+	auto stmt = Statement();
+	const auto sql = "UPDATE expiring_media SET last_accessed_at = ?3 "
+		"WHERE peer_id = ?1 AND msg_id = ?2;";
+	if (const auto status = stmt.prepare(_db, sql); !status) {
+		return status;
+	}
+	if (sqlite3_bind_int64(stmt.get(), 1, ToSqlInt64(peerId)) != SQLITE_OK
+		|| sqlite3_bind_int64(stmt.get(), 2, msgId) != SQLITE_OK
+		|| sqlite3_bind_int64(stmt.get(), 3, lastAccessedAt) != SQLITE_OK) {
+		return SqliteError(_db);
+	}
+	if (sqlite3_step(stmt.get()) != SQLITE_DONE) {
+		return SqliteError(_db);
+	}
+	return {};
+}
+
+auto LocalDatabase::listExpiringMediaOldest(int limit) const
+-> DbResult<std::vector<ExpiringMediaRecord>> {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return { NotOpenError(), {} };
+	}
+	const auto safeLimit = std::max(1, limit);
+	auto stmt = Statement();
+	const auto sql = "SELECT peer_id, topic_id, msg_id, stored_at, "
+		"last_accessed_at, byte_size, payload "
+		"FROM expiring_media WHERE byte_size > 0 "
+		"ORDER BY last_accessed_at ASC, stored_at ASC, peer_id ASC, msg_id ASC "
+		"LIMIT ?1;";
+	if (const auto status = stmt.prepare(_db, sql); !status) {
+		return { status, {} };
+	}
+	if (sqlite3_bind_int(stmt.get(), 1, safeLimit) != SQLITE_OK) {
+		return { SqliteError(_db), {} };
+	}
+	auto rows = std::vector<ExpiringMediaRecord>();
+	while (true) {
+		const auto rc = sqlite3_step(stmt.get());
+		if (rc == SQLITE_DONE) {
+			break;
+		}
+		if (rc != SQLITE_ROW) {
+			return { SqliteError(_db), {} };
+		}
+		const auto decrypted = decryptLocked(ReadBlobColumn(stmt.get(), 6));
+		if (!decrypted) {
+			return { decrypted.status, {} };
+		}
+		rows.push_back(ExpiringMediaRecord{
+			.peerId = FromSqlUint64(sqlite3_column_int64(stmt.get(), 0)),
+			.topicId = sqlite3_column_int64(stmt.get(), 1),
+			.msgId = sqlite3_column_int64(stmt.get(), 2),
+			.storedAt = sqlite3_column_int64(stmt.get(), 3),
+			.lastAccessedAt = sqlite3_column_int64(stmt.get(), 4),
+			.byteSize = sqlite3_column_int64(stmt.get(), 5),
+			.payload = decrypted.value,
+		});
+	}
+	return { {}, std::move(rows) };
+}
+
+auto LocalDatabase::listExpiringMediaForPeer(uint64 peerId, int limit) const
+-> DbResult<std::vector<ExpiringMediaRecord>> {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return { NotOpenError(), {} };
+	}
+	const auto safeLimit = std::max(1, limit);
+	auto stmt = Statement();
+	const auto sql = "SELECT peer_id, topic_id, msg_id, stored_at, "
+		"last_accessed_at, byte_size, payload "
+		"FROM expiring_media "
+		"WHERE peer_id = ?1 "
+		"ORDER BY msg_id DESC LIMIT ?2;";
+	if (const auto status = stmt.prepare(_db, sql); !status) {
+		return { status, {} };
+	}
+	if (sqlite3_bind_int64(stmt.get(), 1, ToSqlInt64(peerId)) != SQLITE_OK
+		|| sqlite3_bind_int(stmt.get(), 2, safeLimit) != SQLITE_OK) {
+		return { SqliteError(_db), {} };
+	}
+	auto rows = std::vector<ExpiringMediaRecord>();
+	while (true) {
+		const auto rc = sqlite3_step(stmt.get());
+		if (rc == SQLITE_DONE) {
+			break;
+		}
+		if (rc != SQLITE_ROW) {
+			return { SqliteError(_db), {} };
+		}
+		const auto decrypted = decryptLocked(ReadBlobColumn(stmt.get(), 6));
+		if (!decrypted) {
+			return { decrypted.status, {} };
+		}
+		rows.push_back(ExpiringMediaRecord{
+			.peerId = FromSqlUint64(sqlite3_column_int64(stmt.get(), 0)),
+			.topicId = sqlite3_column_int64(stmt.get(), 1),
+			.msgId = sqlite3_column_int64(stmt.get(), 2),
+			.storedAt = sqlite3_column_int64(stmt.get(), 3),
+			.lastAccessedAt = sqlite3_column_int64(stmt.get(), 4),
+			.byteSize = sqlite3_column_int64(stmt.get(), 5),
+			.payload = decrypted.value,
+		});
+	}
+	return { {}, std::move(rows) };
+}
+
+auto LocalDatabase::listAllExpiringMedia(int limit) const
+-> DbResult<std::vector<ExpiringMediaRecord>> {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return { NotOpenError(), {} };
+	}
+	const auto safeLimit = std::max(1, limit);
+	auto stmt = Statement();
+	const auto sql = "SELECT peer_id, topic_id, msg_id, stored_at, "
+		"last_accessed_at, byte_size, payload "
+		"FROM expiring_media "
+		"ORDER BY last_accessed_at DESC, stored_at DESC "
+		"LIMIT ?1;";
+	if (const auto status = stmt.prepare(_db, sql); !status) {
+		return { status, {} };
+	}
+	if (sqlite3_bind_int(stmt.get(), 1, safeLimit) != SQLITE_OK) {
+		return { SqliteError(_db), {} };
+	}
+	auto rows = std::vector<ExpiringMediaRecord>();
+	while (true) {
+		const auto rc = sqlite3_step(stmt.get());
+		if (rc == SQLITE_DONE) {
+			break;
+		}
+		if (rc != SQLITE_ROW) {
+			return { SqliteError(_db), {} };
+		}
+		const auto decrypted = decryptLocked(ReadBlobColumn(stmt.get(), 6));
+		if (!decrypted) {
+			return { decrypted.status, {} };
+		}
+		rows.push_back(ExpiringMediaRecord{
+			.peerId = FromSqlUint64(sqlite3_column_int64(stmt.get(), 0)),
+			.topicId = sqlite3_column_int64(stmt.get(), 1),
+			.msgId = sqlite3_column_int64(stmt.get(), 2),
+			.storedAt = sqlite3_column_int64(stmt.get(), 3),
+			.lastAccessedAt = sqlite3_column_int64(stmt.get(), 4),
+			.byteSize = sqlite3_column_int64(stmt.get(), 5),
+			.payload = decrypted.value,
+		});
+	}
+	return { {}, std::move(rows) };
+}
+
+DbStatus LocalDatabase::deleteExpiringMedia(uint64 peerId, int64 msgId) {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return NotOpenError();
+	}
+	auto stmt = Statement();
+	const auto sql = "DELETE FROM expiring_media "
+		"WHERE peer_id = ?1 AND msg_id = ?2;";
+	if (const auto status = stmt.prepare(_db, sql); !status) {
+		return status;
+	}
+	if (sqlite3_bind_int64(stmt.get(), 1, ToSqlInt64(peerId)) != SQLITE_OK
+		|| sqlite3_bind_int64(stmt.get(), 2, msgId) != SQLITE_OK) {
+		return SqliteError(_db);
+	}
+	if (sqlite3_step(stmt.get()) != SQLITE_DONE) {
+		return SqliteError(_db);
+	}
+	return {};
+}
+
+DbStatus LocalDatabase::deleteExpiringMediaForPeer(uint64 peerId) {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return NotOpenError();
+	}
+	auto stmt = Statement();
+	const auto sql = "DELETE FROM expiring_media WHERE peer_id = ?1;";
+	if (const auto status = stmt.prepare(_db, sql); !status) {
+		return status;
+	}
+	if (sqlite3_bind_int64(stmt.get(), 1, ToSqlInt64(peerId)) != SQLITE_OK) {
+		return SqliteError(_db);
+	}
+	if (sqlite3_step(stmt.get()) != SQLITE_DONE) {
+		return SqliteError(_db);
+	}
+	return {};
+}
+
+DbStatus LocalDatabase::deleteAllExpiringMedia() {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return NotOpenError();
+	}
+	return ExecSql(_db, "DELETE FROM expiring_media;");
+}
+
+DbResult<int64> LocalDatabase::totalExpiringMediaBytes() const {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return { NotOpenError(), 0 };
+	}
+	auto stmt = Statement();
+	const auto sql = "SELECT COALESCE(SUM(byte_size), 0) FROM expiring_media;";
+	if (const auto status = stmt.prepare(_db, sql); !status) {
+		return { status, 0 };
+	}
+	if (sqlite3_step(stmt.get()) != SQLITE_ROW) {
+		return { SqliteError(_db), 0 };
+	}
+	return { {}, sqlite3_column_int64(stmt.get(), 0) };
+}
+
+DbResult<int64> LocalDatabase::countExpiringMedia(
+		std::optional<uint64> peerId) const {
+	auto lock = std::scoped_lock(_mutex);
+	if (!_db) {
+		return { NotOpenError(), 0 };
+	}
+	auto stmt = Statement();
+	const auto sql = peerId
+		? "SELECT COUNT(*) FROM expiring_media WHERE peer_id = ?1;"
+		: "SELECT COUNT(*) FROM expiring_media;";
+	if (const auto status = stmt.prepare(_db, sql); !status) {
+		return { status, 0 };
+	}
+	if (peerId
+		&& sqlite3_bind_int64(
+			stmt.get(),
+			1,
+			ToSqlInt64(*peerId)) != SQLITE_OK) {
 		return { SqliteError(_db), 0 };
 	}
 	if (sqlite3_step(stmt.get()) != SQLITE_ROW) {

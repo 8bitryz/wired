@@ -413,6 +413,14 @@ public:
 		_wasWiredGramDeletedAnimated = true;
 	}
 	[[nodiscard]] bool isWiredGramGroupAllDeleted() const;
+	[[nodiscard]] bool isWiredGramExpired() const {
+		return _isWiredGramExpired;
+	}
+	void markWiredGramExpired();
+	void clearWiredGramExpired() {
+		_isWiredGramExpired = false;
+	}
+	void disarmTTLForPreservation();
 	void applyEdition(HistoryMessageEdition &&edition);
 	void applyChanges(not_null<Data::Story*> story);
 
@@ -439,7 +447,7 @@ public:
 		bool ignoreSuggestButtons = false);
 	void contributeToSlowmode(TimeId realDate = 0);
 
-	void clearMediaAsExpired();
+	void clearMediaAsExpired(bool forceBurn = false);
 
 	void addToUnreadThings(HistoryUnreadThings::AddType type);
 	void destroyHistoryEntry();
@@ -849,6 +857,7 @@ private:
 	bool _isServiceMessage : 1 = false;
 	bool _isWiredGramDeleted : 1 = false;
 	bool _wasWiredGramDeletedAnimated : 1 = false;
+	bool _isWiredGramExpired : 1 = false;
 
 	MessageGroupId _groupId = MessageGroupId();
 	EffectId _effectId = 0;

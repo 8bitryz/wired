@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 #include "wiredgram/wiredgram_deleted_archive.h"
 #include "wiredgram/wiredgram_edit_history.h"
+#include "wiredgram/wiredgram_expiring_media.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_layers.h"
@@ -563,6 +564,7 @@ void BuildMessageArchiveSection(SectionBuilder &builder) {
 	const auto session = builder.session();
 	const auto archive = &session->wiredgramDeletedArchive();
 	const auto editHistory = &session->wiredgramEditHistory();
+	const auto expiringMedia = &session->wiredgramExpiringMedia();
 	builder.addSkip();
 	builder.addSubsectionTitle({
 		.id = u"wiredgram/privacy/message_archive"_q,
@@ -572,6 +574,9 @@ void BuildMessageArchiveSection(SectionBuilder &builder) {
 			u"message archive"_q,
 			u"deleted"_q,
 			u"edited"_q,
+			u"expiring"_q,
+			u"ttl"_q,
+			u"view once"_q,
 			u"history"_q,
 		},
 	});
@@ -597,6 +602,23 @@ void BuildMessageArchiveSection(SectionBuilder &builder) {
 			editHistory->setSaveEditHistory(checked);
 		},
 		{ u"edit"_q, u"history"_q, u"archive"_q, u"revisions"_q });
+	AddArchiveToggle(
+		builder,
+		u"wiredgram/privacy/message_archive/save_expiring"_q,
+		tr::lng_settings_wiredgram_archive_save_expiring(),
+		expiringMedia->saveExpiringMediaValue(),
+		[=] { return expiringMedia->saveExpiringMedia(); },
+		[=](bool checked) {
+			expiringMedia->setSaveExpiringMedia(checked);
+		},
+		{
+			u"expiring"_q,
+			u"ttl"_q,
+			u"view once"_q,
+			u"self destruct"_q,
+			u"burn"_q,
+			u"archive"_q,
+		});
 	AddArchiveToggle(
 		builder,
 		u"wiredgram/privacy/message_archive/include_channels"_q,

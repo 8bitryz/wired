@@ -148,9 +148,19 @@ struct HiddenParticipantQuery {
 	int offset = 0;
 };
 
+struct ExpiringMediaRecord {
+	uint64 peerId = 0;
+	int64 topicId = 0;
+	int64 msgId = 0;
+	int64 storedAt = 0;
+	int64 lastAccessedAt = 0;
+	int64 byteSize = 0;
+	QByteArray payload;
+};
+
 class LocalDatabase final {
 public:
-	static constexpr int kSchemaVersion = 1;
+	static constexpr int kSchemaVersion = 2;
 	static constexpr int kBusyTimeoutMs = 5000;
 
 	LocalDatabase() = default;
@@ -168,6 +178,7 @@ public:
 	[[nodiscard]] QString path() const;
 	[[nodiscard]] int schemaVersion() const;
 	[[nodiscard]] QString journalMode() const;
+	[[nodiscard]] std::shared_ptr<const PayloadCipher> payloadCipher() const;
 
 	[[nodiscard]] DbStatus upsertArchivedMessage(
 		const ArchivedMessageRecord &record);
@@ -253,6 +264,30 @@ public:
 		int maxPerChannel);
 	[[nodiscard]] DbResult<int64> countHiddenParticipants(
 		std::optional<uint64> channelId = std::nullopt) const;
+
+	[[nodiscard]] DbStatus upsertExpiringMedia(
+		const ExpiringMediaRecord &record);
+	[[nodiscard]] DbResult<ExpiringMediaRecord> findExpiringMedia(
+		uint64 peerId,
+		int64 msgId) const;
+	[[nodiscard]] DbStatus touchExpiringMedia(
+		uint64 peerId,
+		int64 msgId,
+		int64 lastAccessedAt);
+	[[nodiscard]] auto listExpiringMediaOldest(int limit = 256) const
+	-> DbResult<std::vector<ExpiringMediaRecord>>;
+	[[nodiscard]] auto listExpiringMediaForPeer(
+		uint64 peerId,
+		int limit = 500) const
+	-> DbResult<std::vector<ExpiringMediaRecord>>;
+	[[nodiscard]] auto listAllExpiringMedia(int limit = 5000) const
+	-> DbResult<std::vector<ExpiringMediaRecord>>;
+	[[nodiscard]] DbStatus deleteExpiringMedia(uint64 peerId, int64 msgId);
+	[[nodiscard]] DbStatus deleteExpiringMediaForPeer(uint64 peerId);
+	[[nodiscard]] DbStatus deleteAllExpiringMedia();
+	[[nodiscard]] DbResult<int64> totalExpiringMediaBytes() const;
+	[[nodiscard]] DbResult<int64> countExpiringMedia(
+		std::optional<uint64> peerId = std::nullopt) const;
 
 	[[nodiscard]] static DbStatus RemoveFiles(const QString &dbPath);
 	[[nodiscard]] static DbStatus RemoveDomainDatabases(

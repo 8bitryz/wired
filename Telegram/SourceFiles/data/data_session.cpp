@@ -98,6 +98,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/notifications_manager.h"
 #include "wiredgram/wiredgram_deleted_archive.h"
 #include "wiredgram/wiredgram_deleted_archive_bridge.h"
+#include "wiredgram/wiredgram_expiring_media_bridge.h"
 
 #include <QtCore/QMimeData>
 
@@ -2525,6 +2526,9 @@ void Session::schedulePhotoCacheClear(
 		}
 	};
 	for (const auto &item : items) {
+		if (WiredGram::IsPhotoPreservedInExpiringArchive(item)) {
+			continue;
+		}
 		scheduleMedia(item->media());
 		scheduleMedia(item->savedMedia());
 		scheduleMedia(_session->ephemeralMessages().anchoredMedia(item));
@@ -3343,9 +3347,14 @@ void Session::checkTTLs() {
 		expired.insert(expired.end(), items.begin(), items.end());
 	}
 	if (!expired.empty()) {
-		notifyItemsAboutToBeDestroyed(expired);
-		for (const auto &item : expired) {
-			item->destroy();
+		std::erase_if(expired, [](not_null<HistoryItem*> item) {
+			return WiredGram::InterceptMessageTTLExpiry(item);
+		});
+		if (!expired.empty()) {
+			notifyItemsAboutToBeDestroyed(expired);
+			for (const auto &item : expired) {
+				item->destroy();
+			}
 		}
 	}
 	scheduleNextTTLs();
@@ -3492,7 +3501,8 @@ void Session::processMessagesDeleted(
 		}
 	}
 	std::erase_if(toDestroy, [](not_null<HistoryItem*> item) {
-		return WiredGram::TryArchiveAndRetainDeletedItem(item);
+		return WiredGram::TryArchiveAndRetainDeletedItem(item)
+			|| WiredGram::TryPreserveExpiringItemOnDeletion(item);
 	});
 	if (!toDestroy.empty()) {
 		notifyItemsAboutToBeDestroyed(toDestroy);
@@ -3519,7 +3529,8 @@ void Session::processNonChannelMessagesDeleted(const QVector<MTPint> &data) {
 		}
 	}
 	std::erase_if(toDestroy, [](not_null<HistoryItem*> item) {
-		return WiredGram::TryArchiveAndRetainDeletedItem(item);
+		return WiredGram::TryArchiveAndRetainDeletedItem(item)
+			|| WiredGram::TryPreserveExpiringItemOnDeletion(item);
 	});
 	if (!toDestroy.empty()) {
 		notifyItemsAboutToBeDestroyed(toDestroy);

@@ -90,6 +90,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 #include "wiredgram/wiredgram_edit_history_bridge.h"
+#include "wiredgram/wiredgram_expiring_media_bridge.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_credits.h"
@@ -113,6 +114,9 @@ template <typename T>
 		not_null<HistoryItem*> item,
 		const MTPMessageMedia &media) {
 	if (item->out() || item->hasUnreadMediaFlag()) {
+		return false;
+	}
+	if (WiredGram::ShouldPreserveIncomingTtlMedia(item)) {
 		return false;
 	}
 	return media.match([](const MTPDmessageMediaPhoto &data) {
@@ -619,7 +623,12 @@ HistoryItem::HistoryItem(
 			|| (checked == MediaCheckResult::Good
 				&& media
 				&& ShowTtlMediaAsExpired(this, *media))) {
-		createServiceFromMtp(data);
+		if (checked == MediaCheckResult::HasExpiredMediaTimeToLive
+			&& WiredGram::TryRestoreExpiredTtlMediaFromArchive(this)) {
+			createComponents(data);
+		} else {
+			createServiceFromMtp(data);
+		}
 		setReactions(data.vreactions());
 		applyTTL(data);
 	} else if (checked == MediaCheckResult::HasStoryMention) {
@@ -641,6 +650,17 @@ HistoryItem::HistoryItem(
 						? HistoryServiceSelfDestruct::Type::Photo
 						: HistoryServiceSelfDestruct::Type::Video),
 					TimeId(media->ttlSeconds()));
+			}
+			if (media->ttlSeconds()) {
+				if (!out()
+					&& !hasUnreadMediaFlag()
+					&& WiredGram::ShouldPreserveIncomingTtlMedia(this)) {
+					markWiredGramExpired();
+				}
+				WiredGram::CaptureExpiringItemMedia(
+					this,
+					data.vmedia(),
+					isWiredGramExpired());
 			}
 		}
 		if (const auto richMessage = data.vrich_message()) {
@@ -2529,7 +2549,9 @@ void HistoryItem::applyEdition(HistoryMessageEdition &&edition) {
 			_media = nullptr;
 			_flags &= ~MessageFlag::HasPostAuthor;
 			_flags |= MessageFlag::Legacy;
-		} else {
+		} else if (!WiredGram::ShouldPreserveMediaOnEdition(
+				this,
+				edition.mtpMedia)) {
 			refreshMedia(edition.mtpMedia);
 			if (_flags & MessageFlag::Legacy) {
 				_flags &= ~MessageFlag::Legacy;
@@ -3145,9 +3167,23 @@ void HistoryItem::contributeToSlowmode(TimeId realDate) {
 	}
 }
 
-void HistoryItem::clearMediaAsExpired() {
+void HistoryItem::markWiredGramExpired() {
+	_isWiredGramExpired = true;
+	unarmMediaDestroy();
+}
+
+void HistoryItem::disarmTTLForPreservation() {
+	if (const auto previousDestroyAt = base::take(_ttlDestroyAt)) {
+		_history->owner().unregisterMessageTTL(previousDestroyAt, this);
+	}
+}
+
+void HistoryItem::clearMediaAsExpired(bool forceBurn) {
 	const auto media = this->media();
 	if (!media || !media->ttlSeconds()) {
+		return;
+	}
+	if (!forceBurn && WiredGram::InterceptExpiringMediaBurn(this)) {
 		return;
 	}
 	unarmMediaDestroy();
@@ -4632,6 +4668,9 @@ void HistoryItem::applyTTL(TimeId destroyAt) {
 	if (!_ttlDestroyAt) {
 		return;
 	} else if (base::unixtime::now() >= _ttlDestroyAt) {
+		if (WiredGram::InterceptMessageTTLExpiry(this)) {
+			return;
+		}
 		const auto session = &_history->session();
 		crl::on_main(session, [session, id = fullId()]{
 			if (const auto item = session->data().message(id)) {

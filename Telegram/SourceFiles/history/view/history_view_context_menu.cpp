@@ -115,6 +115,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/ui_utility.h"
 #include "window/window_controller.h"
 #include "wiredgram/wiredgram_edit_history_bridge.h"
+#include "wiredgram/wiredgram_expiring_media_bridge.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 #include "window/window_peer_menu.h"
 #include "window/window_peer_menu_contact.h"
@@ -1447,12 +1448,34 @@ void AddEditHistoryAction(
 		&st::menuIconEdit);
 }
 
+void AddBurnExpiringAction(
+		not_null<Ui::PopupMenu*> menu,
+		const ContextMenuRequest &request) {
+	const auto item = request.item;
+	if (!item
+		|| !request.selectedItems.empty()
+		|| !WiredGram::CanBurnExpiringItem(item)) {
+		return;
+	}
+	const auto session = &item->history()->session();
+	const auto itemId = item->fullId();
+	menu->addAction(
+		tr::lng_context_wiredgram_burn(tr::now),
+		crl::guard(session, [=] {
+			if (const auto target = session->data().message(itemId)) {
+				WiredGram::BurnExpiringItem(target);
+			}
+		}),
+		&st::menuIconDeleteAttention);
+}
+
 void AddMessageActions(
 		not_null<Ui::PopupMenu*> menu,
 		const ContextMenuRequest &request,
 		not_null<ListWidget*> list) {
 	AddReadUntilHereAction(menu, request, list);
 	AddEditHistoryAction(menu, request, list);
+	AddBurnExpiringAction(menu, request);
 	AddPostLinkAction(menu, request, list);
 	AddForwardAction(menu, request, list);
 	AddOfferAction(menu, request, list);
