@@ -763,6 +763,7 @@ void RepaintProbeWidget::paintEvent(QPaintEvent *) {
 			"author":"@test",
 			"icons":{"lottie:voice_and_video":"animation.json"},
 			"desktop":{
+				"lottie:calls/voice":"animation.json",
 				"lottie:photo_editor_pen@0":"vertical.svg",
 				"lottie:photo_editor_pen@20":"horizontal.png",
 				"profile/unmute":"vertical.svg",
@@ -798,6 +799,7 @@ void RepaintProbeWidget::paintEvent(QPaintEvent *) {
 		return u"Missing static keyframes or synthesized transition"_q;
 	}
 	const auto resolved = resolve(voice);
+	const auto call = resolve(u":/icons/calls/voice.lottie"_q);
 	const auto sticker = resolve(u":/stickers/chat/voice_to_video.tgs"_q);
 	const auto custom = Lottie::ResolveIconOverride({}, voice, animation);
 	const auto disabled = runtime.manager().setPackEnabled(u"animated"_q, false);
@@ -805,6 +807,7 @@ void RepaintProbeWidget::paintEvent(QPaintEvent *) {
 		ExpectTrue("external media untouched", sticker.animation.isEmpty()
 			&& !sticker.render && custom.animation.isEmpty() && !custom.render),
 		ExpectTrue("Android animation bridge", resolved.animation == animation),
+		ExpectTrue("UI Lottie resource", call.animation == animation),
 		ExpectTrue("keyframe endpoints", MatchesVerticalBar(first)
 			&& MatchesHorizontalBar(last)),
 		ExpectTrue("tinted crossfade", middle.pixelColor(12, 12).red() == 255
@@ -816,8 +819,52 @@ void RepaintProbeWidget::paintEvent(QPaintEvent *) {
 	});
 }
 
+[[nodiscard]] QString CheckPartialVoiceVideoOverrides() {
+	for (const auto voice : { true, false }) {
+		auto root = QTemporaryDir();
+		auto settings = Settings(Settings::DefaultPath(root.path()));
+		settings.load();
+		auto runtime = IconPackRuntime(
+			settings,
+			IconPackManager::DefaultStorageDir(root.path()));
+		runtime.start();
+		const auto pack = MakeSingleIconPack(
+			u"partial"_q,
+			u"Partial"_q,
+			u"1"_q,
+			voice ? u"chat/input_record"_q : u"chat/input_video"_q,
+			u"bar.svg"_q,
+			MakeVerticalBarSvg());
+		if (!runtime.manager().installFromBytes(pack, true).ok()) {
+			return u"Partial voice/video fixture did not install"_q;
+		}
+		const auto mic = Lottie::ResolveIconOverride(
+			{}, u":/animations/chat/voice_to_video.tgs"_q, {});
+		const auto camera = Lottie::ResolveIconOverride(
+			{}, u":/animations/chat/video_to_voice.tgs"_q, {});
+		const auto &stock = voice ? camera : mic;
+		const auto &custom = voice ? mic : camera;
+		if (stock.render || !stock.animation.isEmpty()) {
+			return u"Partial pack replaced the opposite recording mode"_q;
+		}
+		auto image = QImage(24, 24, QImage::Format_ARGB32_Premultiplied);
+		for (const auto frame : { 0, 10, 20 }) {
+			if (!custom.render
+				|| !custom.render(image, frame, 21, Qt::red)
+				|| !MatchesVerticalBar(image)) {
+				return u"Partial pack lost its customized recording mode"_q;
+			}
+		}
+	}
+	return {};
+}
+
 [[nodiscard]] std::vector<Check> Checks() {
 	return {
+		{
+			"icon-runtime.partial-voice-video-overrides",
+			CheckPartialVoiceVideoOverrides,
+		},
 		{ "icon-runtime.animated-overrides", CheckAnimatedOverrides },
 		{
 			"icon-runtime.fresh-startup-bundled-solar-disabled-stock-rendering",

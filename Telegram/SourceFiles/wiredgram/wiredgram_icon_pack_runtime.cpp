@@ -112,11 +112,11 @@ namespace {
 			std::swap(from, to);
 		}
 	}
-	if (from.isEmpty() && to.isEmpty()) {
+	if (from.isEmpty()) {
 		return {};
 	}
-	if (from.isEmpty() || to.isEmpty()) {
-		return StaticTransition({ { 0, from.isEmpty() ? to : from } });
+	if (to.isEmpty()) {
+		return StaticTransition({ { 0, from } });
 	}
 	return StaticTransition({ { 0, from }, { 1, to } }, true);
 }
