@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/toast/toast.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 #include "styles/style_chat_helpers.h"
 
@@ -388,9 +389,11 @@ void Stickers::incrementSticker(not_null<DocumentData*> document) {
 			break;
 		}
 	}
+	const auto limit = WiredGram::LocalRecentStickersLimit(
+		session().serverConfig().stickersRecentLimit,
+		{ session().isPremiumReal() });
 	while (!recent.isEmpty()
-		&& (set->stickers.size() + recent.size()
-			> session().serverConfig().stickersRecentLimit)) {
+		&& (set->stickers.size() + recent.size() > limit)) {
 		writeOldRecent = true;
 		recent.pop_back();
 	}

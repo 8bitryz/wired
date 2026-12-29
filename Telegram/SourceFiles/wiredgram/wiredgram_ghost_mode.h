@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QByteArrayView>
 #include <QtCore/QString>
 
+#include <rpl/event_stream.h>
 #include <rpl/lifetime.h>
 #include <rpl/producer.h>
 #include <rpl/variable.h>
@@ -61,6 +62,59 @@ enum class ChatPrivacyRule : uint8 {
 	Default,
 	AlwaysHide,
 	AlwaysSend,
+};
+
+enum class SendSilentMode : uint8 {
+	Never,
+	InGhostMode,
+	Always,
+};
+
+enum class StoryOpenAction : uint8 {
+	OpenDirectly,
+	PromptConfirm,
+};
+
+enum class StoryPromptChoice : uint8 {
+	Cancel,
+	OpenNormally,
+	EnableGhostTemporarily,
+};
+
+struct GhostWorkflowConfig {
+	bool sendReadOnAction = true;
+	bool ghostScheduling = false;
+	SendSilentMode sendWithoutSound = SendSilentMode::Never;
+	bool confirmStoryView = false;
+	bool showHeaderIndicator = true;
+	bool showDrawerReadButtons = false;
+
+	friend inline bool operator==(
+		const GhostWorkflowConfig &,
+		const GhostWorkflowConfig &) = default;
+};
+
+struct GhostScheduleContext {
+	bool alreadyScheduled = false;
+	bool isShortcutMessage = false;
+	bool isWelcomeTemplate = false;
+	bool isEphemeralCommand = false;
+	bool isReplacingMedia = false;
+	bool hasTtlMedia = false;
+	bool isPaidMessage = false;
+	bool isSuggestedPost = false;
+	bool isCommandOnly = false;
+	bool usingProxy = false;
+};
+
+struct GhostScheduleDecision {
+	bool apply = false;
+	int delaySeconds = 0;
+	int64 scheduledDate = 0;
+
+	friend inline bool operator==(
+		const GhostScheduleDecision &,
+		const GhostScheduleDecision &) = default;
 };
 
 struct ChatPrivacyOverrides {
@@ -161,6 +215,13 @@ class GhostModePolicy final {
 public:
 	static constexpr auto kDialogTopicId = int64(0);
 	static constexpr auto kToggleCount = size_t(5);
+	static constexpr auto kGhostScheduleMinDelaySeconds = 12;
+	static constexpr auto kGhostScheduleMaxDelaySeconds = 19;
+	static constexpr auto kGhostScheduleProxyMultiplier = 1.2;
+
+	[[nodiscard]] static int ComputeGhostScheduleDelaySeconds(
+		uint32 randomValue,
+		bool usingProxy);
 
 	[[nodiscard]] static int64 TopicKey(int64 topicRootId);
 	[[nodiscard]] static int64 SublistKey(uint64 sublistPeerId);
@@ -209,18 +270,67 @@ public:
 	bool setLocked(GhostToggle which, bool locked);
 	bool setState(const GhostModeState &next);
 
+	[[nodiscard]] GhostWorkflowConfig workflows() const;
+	[[nodiscard]] rpl::producer<GhostWorkflowConfig> workflowsValue() const;
+	bool setWorkflows(const GhostWorkflowConfig &next);
+
+	[[nodiscard]] bool sendReadOnAction() const;
+	bool setSendReadOnAction(bool enabled);
+	[[nodiscard]] bool ghostScheduling() const;
+	bool setGhostScheduling(bool enabled);
+	[[nodiscard]] SendSilentMode sendWithoutSound() const;
+	bool setSendWithoutSound(SendSilentMode mode);
+	[[nodiscard]] bool confirmStoryView() const;
+	bool setConfirmStoryView(bool enabled);
+	[[nodiscard]] bool showHeaderIndicator() const;
+	bool setShowHeaderIndicator(bool enabled);
+	[[nodiscard]] bool showDrawerReadButtons() const;
+	bool setShowDrawerReadButtons(bool enabled);
+
+	[[nodiscard]] bool shouldShowHeaderIndicator() const;
+	[[nodiscard]] rpl::producer<bool> headerIndicatorVisibleValue() const;
+	[[nodiscard]] rpl::producer<bool> drawerReadButtonsVisibleValue() const;
+
 	[[nodiscard]] ChatPrivacyOverrides chatPrivacyOverrides(
 		uint64 peerId) const;
 	DbStatus setChatPrivacyOverrides(
 		uint64 peerId,
 		const ChatPrivacyOverrides &overrides,
 		int64 updatedAt = 0);
+	DbStatus setChatReadRule(
+		uint64 peerId,
+		ChatPrivacyRule rule,
+		int64 updatedAt = 0);
+	DbStatus setChatTypingRule(
+		uint64 peerId,
+		ChatPrivacyRule rule,
+		int64 updatedAt = 0);
 	DbStatus clearChatPrivacyOverrides(uint64 peerId);
+	[[nodiscard]] rpl::producer<uint64> chatPrivacyOverridesChanges() const;
 
 	void allowReadOnce(uint64 peerId);
 	[[nodiscard]] bool hasReadOnce(uint64 peerId) const;
 	[[nodiscard]] bool consumeReadOnce(uint64 peerId);
 	void clearReadOnce(uint64 peerId);
+	bool triggerReadOnAction(uint64 peerId);
+	[[nodiscard]] bool canShowReadUntilHere(uint64 peerId) const;
+
+	[[nodiscard]] GhostScheduleDecision evaluateGhostSchedule(
+		int64 nowUnix,
+		const GhostScheduleContext &context,
+		uint32 randomValue) const;
+
+	[[nodiscard]] bool shouldSendSilentByDefault(
+		bool globalSendSilentByDefault = false) const;
+	[[nodiscard]] bool effectiveSendSilent(
+		std::optional<bool> explicitSilent,
+		bool globalSendSilentByDefault = false) const;
+
+	[[nodiscard]] StoryOpenAction evaluateStoryOpen(
+		bool isSelfStory = false) const;
+	bool applyStoryPromptChoice(StoryPromptChoice choice);
+	bool onStoryViewerClosed();
+	[[nodiscard]] bool hasTemporaryStoryGhost() const;
 
 	[[nodiscard]] bool shouldSuppress(
 		GhostVector vector,
@@ -261,7 +371,7 @@ public:
 		uint64 peerId,
 		int64 topicId,
 		int64 serverReadTillMsgId) const;
-	[[nodiscard]] int64 reconcileReadWatermark(
+	int64 reconcileReadWatermark(
 		uint64 peerId,
 		int64 topicId,
 		int64 serverReadTillMsgId);
@@ -276,10 +386,15 @@ private:
 
 	[[nodiscard]] GhostScope computeScope() const;
 	[[nodiscard]] GhostModeState computeState(GhostScope activeScope) const;
+	[[nodiscard]] GhostWorkflowConfig computeWorkflows(
+		GhostScope activeScope) const;
 	[[nodiscard]] QJsonObject readScopeObject(GhostScope activeScope) const;
 	bool writeStateToScope(
 		GhostScope activeScope,
 		const GhostModeState &next);
+	bool writeWorkflowsToScope(
+		GhostScope activeScope,
+		const GhostWorkflowConfig &next);
 	void refreshFromSettings();
 	[[nodiscard]] bool shouldSuppressReadWithPassthrough(
 		GhostVector vector,
@@ -295,9 +410,13 @@ private:
 
 	rpl::variable<GhostScope> _scope;
 	rpl::variable<GhostModeState> _state;
+	rpl::variable<GhostWorkflowConfig> _workflows;
+	rpl::event_stream<uint64> _chatPrivacyOverridesChanges;
 	std::map<WatermarkKey, int64> _watermarks;
 	std::unordered_map<uint64, ChatPrivacyOverrides> _chatRules;
 	std::unordered_set<uint64> _readOncePeers;
+	std::optional<GhostModeState> _storyRestoreState;
+	GhostScope _storyRestoreScope = GhostScope::Global;
 	rpl::lifetime _lifetime;
 
 };

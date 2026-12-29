@@ -148,9 +148,19 @@ struct HiddenParticipantQuery {
 	int offset = 0;
 };
 
+struct ExpiringMediaRecord {
+	uint64 peerId = 0;
+	int64 topicId = 0;
+	int64 msgId = 0;
+	int64 storedAt = 0;
+	int64 lastAccessedAt = 0;
+	int64 byteSize = 0;
+	QByteArray payload;
+};
+
 class LocalDatabase final {
 public:
-	static constexpr int kSchemaVersion = 1;
+	static constexpr int kSchemaVersion = 2;
 	static constexpr int kBusyTimeoutMs = 5000;
 
 	LocalDatabase() = default;
@@ -168,6 +178,7 @@ public:
 	[[nodiscard]] QString path() const;
 	[[nodiscard]] int schemaVersion() const;
 	[[nodiscard]] QString journalMode() const;
+	[[nodiscard]] std::shared_ptr<const PayloadCipher> payloadCipher() const;
 
 	[[nodiscard]] DbStatus upsertArchivedMessage(
 		const ArchivedMessageRecord &record);
@@ -181,6 +192,7 @@ public:
 		uint64 peerId,
 		int64 msgId);
 	[[nodiscard]] DbStatus deleteArchivedMessagesForPeer(uint64 peerId);
+	[[nodiscard]] DbStatus deleteAllArchivedMessages();
 	[[nodiscard]] DbResult<int> evictArchivedMessagesOlderThan(
 		int64 archivedBefore);
 	[[nodiscard]] DbResult<int> evictArchivedMessagesToLimit(int maxRows);
@@ -200,9 +212,17 @@ public:
 		uint64 peerId,
 		int64 msgId);
 	[[nodiscard]] DbStatus deleteEditRevisionsForPeer(uint64 peerId);
+	[[nodiscard]] DbStatus deleteAllEditRevisions();
 	[[nodiscard]] DbResult<int> evictEditRevisionsOlderThan(
 		int64 capturedBefore);
 	[[nodiscard]] DbResult<int> evictEditRevisionsToLimit(int maxRows);
+	[[nodiscard]] auto listEditedMessageIdsForPeer(
+		uint64 peerId,
+		int64 minCapturedAt = 0) const
+	-> DbResult<std::vector<int64>>;
+	[[nodiscard]] DbResult<int64> countEditRevisions(
+		std::optional<uint64> peerId = std::nullopt,
+		std::optional<int64> msgId = std::nullopt) const;
 
 	[[nodiscard]] DbStatus upsertGhostReadWatermark(
 		const GhostReadWatermarkRecord &record);
@@ -236,17 +256,55 @@ public:
 	[[nodiscard]] auto listHiddenParticipants(
 		const HiddenParticipantQuery &query) const
 	-> DbResult<std::vector<HiddenParticipantRecord>>;
+	[[nodiscard]] auto listHiddenParticipantChannelIds() const
+	-> DbResult<std::vector<uint64>>;
 	[[nodiscard]] DbStatus deleteHiddenParticipant(
 		uint64 channelId,
 		uint64 userId);
 	[[nodiscard]] DbStatus deleteHiddenParticipantsForChannel(
 		uint64 channelId);
+	[[nodiscard]] DbStatus deleteAllHiddenParticipants();
 	[[nodiscard]] DbResult<int> evictHiddenParticipantsToLimit(
 		uint64 channelId,
 		int maxPerChannel);
 	[[nodiscard]] DbResult<int64> countHiddenParticipants(
 		std::optional<uint64> channelId = std::nullopt) const;
 
+	[[nodiscard]] DbStatus upsertExpiringMedia(
+		const ExpiringMediaRecord &record);
+	[[nodiscard]] DbResult<ExpiringMediaRecord> findExpiringMedia(
+		uint64 peerId,
+		int64 msgId) const;
+	[[nodiscard]] DbStatus touchExpiringMedia(
+		uint64 peerId,
+		int64 msgId,
+		int64 lastAccessedAt);
+	[[nodiscard]] auto listExpiringMediaOldest(int limit = 256) const
+	-> DbResult<std::vector<ExpiringMediaRecord>>;
+	[[nodiscard]] auto listExpiringMediaForPeer(
+		uint64 peerId,
+		int limit = 500) const
+	-> DbResult<std::vector<ExpiringMediaRecord>>;
+	[[nodiscard]] auto listAllExpiringMedia(int limit = 5000) const
+	-> DbResult<std::vector<ExpiringMediaRecord>>;
+	[[nodiscard]] auto listExpiringMediaPage(
+		std::optional<std::pair<uint64, int64>> afterKey,
+		int limit = 500) const
+	-> DbResult<std::vector<ExpiringMediaRecord>>;
+	[[nodiscard]] auto listExpiringMediaOlderThan(
+		int64 storedBefore,
+		int limit = 500) const
+	-> DbResult<std::vector<ExpiringMediaRecord>>;
+	[[nodiscard]] DbStatus deleteExpiringMedia(uint64 peerId, int64 msgId);
+	[[nodiscard]] DbStatus deleteExpiringMediaForPeer(uint64 peerId);
+	[[nodiscard]] DbStatus deleteAllExpiringMedia();
+	[[nodiscard]] DbResult<int64> totalExpiringMediaBytes() const;
+	[[nodiscard]] DbResult<int64> countExpiringMedia(
+		std::optional<uint64> peerId = std::nullopt) const;
+	[[nodiscard]] DbStatus reclaimSpace();
+	[[nodiscard]] int64 diskUsageBytes() const;
+
+	[[nodiscard]] static int64 DatabaseDiskUsageBytes(const QString &dbPath);
 	[[nodiscard]] static DbStatus RemoveFiles(const QString &dbPath);
 	[[nodiscard]] static DbStatus RemoveDomainDatabases(
 		const QString &tdataDir,

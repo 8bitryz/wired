@@ -10,8 +10,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_text_entities.h"
 #include "apiwrap.h"
 #include "base/random.h"
+#include "base/unixtime.h"
 #include "chat_helpers/message_field.h" // ConvertTextTagsToEntities.
 #include "chat_helpers/stickers_dice_pack.h" // DicePacks::kDiceString.
+#include "core/application.h"
+#include "core/core_settings.h"
+#include "core/core_settings_proxy.h"
 #include "data/business/data_shortcut_messages.h"
 #include "data/components/ephemeral_messages.h"
 #include "data/components/welcome_messages.h"
@@ -39,6 +43,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/text_entity.h" // TextWithEntities.
 #include "ui/item_text_options.h" // Ui::ItemTextOptions.
 #include "wiredgram/wiredgram_deleted_archive_bridge.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 namespace Api {
 namespace {
@@ -115,6 +120,11 @@ void SendSimpleMedia(SendAction action, MTPInputMedia inputMedia) {
 
 	action.clearDraft = false;
 	action.generateLocal = false;
+	const auto isEphemeral = !action.options.scheduled
+		&& !action.options.shortcutId
+		&& session->ephemeralMessages().isEphemeralBotReply(
+			action.replyTo.messageId);
+	ApplyGhostScheduling(session, action, isEphemeral);
 	api->sendAction(action);
 
 	if (!action.options.scheduled
@@ -231,7 +241,18 @@ void SendExistingMedia(
 
 	message.action.clearDraft = false;
 	message.action.generateLocal = true;
-	api->sendAction(message.action);
+	auto &action = message.action;
+	auto caption = PrepareExistingMediaCaption(message.textWithTags);
+	const auto group = peer->isChat() || peer->isMegagroup();
+	const auto isEphemeral = !welcomeTemplate
+		&& !action.options.scheduled
+		&& !action.options.shortcutId
+		&& session->ephemeralMessages().wouldSendMedia(
+			peer,
+			action.replyTo,
+			group ? caption.text : message.textWithTags.text);
+	ApplyGhostScheduling(session, action, isEphemeral);
+	api->sendAction(action);
 
 	const auto newId = FullMsgId(
 		peer->id,
@@ -241,10 +262,7 @@ void SendExistingMedia(
 	const auto randomId = welcomeTemplate
 		? uint64(0)
 		: base::RandomValue<uint64>();
-	auto &action = message.action;
-	auto caption = PrepareExistingMediaCaption(message.textWithTags);
 	WiredGram::ApplyDeletedReplyPseudoQuote(session, action, caption);
-	const auto group = peer->isChat() || peer->isMegagroup();
 
 	auto flags = NewMessageFlags(peer);
 	auto sendFlags = MTPmessages_SendMedia::Flags(0);
@@ -280,7 +298,8 @@ void SendExistingMedia(
 	auto sentEntities = EntitiesToMTP(
 		session,
 		caption.entities,
-		ConvertOption::SkipLocal);
+		ConvertOption::SkipLocal,
+		peer);
 	if (!sentEntities.v.isEmpty()) {
 		sendFlags |= MTPmessages_SendMedia::Flag::f_entities;
 	}
@@ -413,12 +432,14 @@ struct MusicSelectionState {
 
 [[nodiscard]] MTPInputSingleMedia PrepareMusicInputSingleMedia(
 		not_null<Main::Session*> session,
+		not_null<PeerData*> peer,
 		const MusicSendRequestItem &item,
 		bool spoiler) {
 	const auto entities = EntitiesToMTP(
 		session,
 		item.caption.entities,
-		ConvertOption::SkipLocal);
+		ConvertOption::SkipLocal,
+		peer);
 	using Flag = MTPDinputSingleMedia::Flag;
 	return MTP_inputSingleMedia(
 		MTP_flags(!entities.v.isEmpty()
@@ -590,7 +611,8 @@ void SendMusicSelectionBatch(
 			const auto entities = EntitiesToMTP(
 				session,
 				item.caption.entities,
-				ConvertOption::SkipLocal);
+				ConvertOption::SkipLocal,
+				peer);
 			auto sendFlags = MTPmessages_SendMedia::Flags(0);
 			if (action.replyTo) {
 				sendFlags |= MTPmessages_SendMedia::Flag::f_reply_to;
@@ -682,6 +704,7 @@ void SendMusicSelectionBatch(
 		for (const auto &item : requests) {
 			media.push_back(PrepareMusicInputSingleMedia(
 				session,
+				peer,
 				item,
 				action.options.mediaSpoiler));
 		}
@@ -787,6 +810,9 @@ void SendMusicSelection(
 
 	message.action.clearDraft = false;
 	message.action.generateLocal = true;
+	ApplyGhostScheduling(
+		&message.action.history->session(),
+		message.action);
 	api->sendAction(message.action);
 
 	const auto state = std::make_shared<MusicSelectionState>(MusicSelectionState{
@@ -1391,7 +1417,8 @@ void AddConfirmedLocalPlaceholder(const ConfirmedLocalFile &local) {
 		session->data().sendHistoryChangeNotifications();
 		session->changes().historyUpdated(
 			locals.front().history,
-			(locals.front().action.options.scheduled
+			((locals.front().action.options.scheduled
+				&& !locals.front().action.options.ghostScheduled)
 				? Data::HistoryUpdate::Flag::ScheduledSent
 				: Data::HistoryUpdate::Flag::MessageSent));
 	}
@@ -1399,6 +1426,35 @@ void AddConfirmedLocalPlaceholder(const ConfirmedLocalFile &local) {
 }
 
 } // namespace
+
+void ApplyGhostScheduling(
+		not_null<Main::Session*> session,
+		SendAction &action,
+		bool isEphemeralCommand,
+		bool hasTtlMedia,
+		bool commandOnly) {
+	const auto peer = action.history->peer;
+	const auto decision = session->wiredgramGhost().evaluateGhostSchedule(
+		base::unixtime::now(),
+		WiredGram::GhostScheduleContext{
+			.alreadyScheduled = (action.options.scheduled != 0),
+			.isShortcutMessage = (action.options.shortcutId != 0),
+			.isWelcomeTemplate = action.options.welcomeTemplate,
+			.isEphemeralCommand = isEphemeralCommand,
+			.isReplacingMedia = (action.replaceMediaOf != 0),
+			.hasTtlMedia = hasTtlMedia || (action.options.ttlSeconds > 0),
+			.isPaidMessage = (peer->starsPerMessageChecked() > 0)
+				|| (action.options.price > 0),
+			.isSuggestedPost = bool(action.options.suggest),
+			.isCommandOnly = commandOnly,
+			.usingProxy = Core::App().settings().proxy().isEnabled(),
+		},
+		base::RandomValue<uint32>());
+	if (decision.apply) {
+		action.options.scheduled = TimeId(decision.scheduledDate);
+		action.options.ghostScheduled = true;
+	}
+}
 
 void SendConfirmedFile(
 		not_null<Main::Session*> session,
@@ -1440,7 +1496,8 @@ void SendConfirmedFile(
 	session->data().sendHistoryChangeNotifications();
 	session->changes().historyUpdated(
 		local.history,
-		(local.action.options.scheduled
+		((local.action.options.scheduled
+			&& !local.action.options.ghostScheduled)
 			? Data::HistoryUpdate::Flag::ScheduledSent
 			: Data::HistoryUpdate::Flag::MessageSent));
 }

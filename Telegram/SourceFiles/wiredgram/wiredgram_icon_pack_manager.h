@@ -34,6 +34,10 @@ inline constexpr auto kSettingsOrderKey = QLatin1StringView("order");
 inline constexpr auto kSettingsEnabledKey = QLatin1StringView("enabled");
 inline constexpr auto kStorageFolderName
 	= QLatin1StringView("wiredgram_icon_packs");
+inline constexpr auto kBundledSolarResourcePath
+	= QLatin1StringView(":/gui/icon_packs/solar.icons");
+
+[[nodiscard]] QByteArray LoadBundledSolarIconPackBytes();
 
 struct PackSummary {
 	IconPackMetadata metadata;
@@ -95,7 +99,10 @@ public:
 
 	void setStaticAssetValidator(StaticAssetValidator validator);
 
-	IconPackReadResult registerBundledPack(QByteArray archiveBytes);
+	IconPackReadResult registerBundledPack(
+		QByteArray archiveBytes,
+		QLatin1StringView expectedId = {});
+	IconPackReadResult registerBundledSolarPack();
 	void loadFromDisk();
 
 	[[nodiscard]] IconPackInspection inspectBytes(

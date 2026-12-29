@@ -247,6 +247,7 @@ private:
 	void adjustPaletteUsingColors(const std::vector<QColor> &colors);
 	void adjustPaletteUsingColor(QColor color);
 	void restoreAdjustableColors();
+	[[nodiscard]] bool usesEmbeddedPaper() const;
 	void applyMaterialYouAdjustableColors();
 	void restoreEmbeddedThemeForCurrentPolarity();
 
@@ -286,6 +287,7 @@ private:
 	rpl::event_stream<BackgroundUpdate> _updates;
 	Data::WallPaper _paper = Data::details::UninitializedWallPaper();
 	std::optional<QColor> _paperColor;
+	std::optional<QColor> _materialYouFill;
 	QImage _gradient;
 	QImage _original;
 	QImage _prepared;

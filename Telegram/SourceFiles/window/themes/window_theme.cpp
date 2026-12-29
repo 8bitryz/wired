@@ -39,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/themes/window_themes_chat.h"
 #include "window/themes/window_themes_embedded.h"
 #include "window/window_controller.h"
+#include "wiredgram/wiredgram_material_you_controller.h"
 #include "wiredgram/wiredgram_material_you_palette.h"
 
 #include <QtCore/QBuffer>
@@ -658,6 +659,9 @@ void ChatBackground::refreshThemeWatcher() {
 			_themeWatcher.get(),
 			&QFileSystemWatcher::fileChanged,
 			[](const QString &path) {
+			if (Core::App().materialYouEnabled()) {
+				return;
+			}
 			Apply(path);
 			KeepApplied();
 		});
@@ -929,6 +933,9 @@ void ChatBackground::adjustPaletteUsingColor(QColor color) {
 }
 
 std::optional<QColor> ChatBackground::colorForFill() const {
+	if (_materialYouFill && !AreTestingTheme() && usesEmbeddedPaper()) {
+		return _materialYouFill;
+	}
 	return !_prepared.isNull()
 		? imageMonoColor()
 		: (!_gradient.isNull() || _paper.backgroundColors().empty())
@@ -1106,8 +1113,20 @@ void ChatBackground::restoreAdjustableColors() {
 	}
 }
 
+bool ChatBackground::usesEmbeddedPaper() const {
+	return Data::IsDefaultWallPaper(_paper)
+		? (_paper.key() == Data::DefaultWallPaper().key())
+		: (Data::IsThemeWallPaper(_paper)
+			&& IsEmbeddedTheme(_themeObject.pathAbsolute)
+			&& !_themeObject.cloud.id);
+}
+
 void ChatBackground::applyMaterialYouAdjustableColors() {
 	saveAdjustableColors();
+	if (usesEmbeddedPaper()) {
+		_updates.fire({ BackgroundUpdate::Type::Changed, tile() });
+		return;
+	}
 	if (!started() || !adjustPaletteRequired()) {
 		return;
 	}
@@ -1120,6 +1139,7 @@ void ChatBackground::applyMaterialYouAdjustableColors() {
 }
 
 void ChatBackground::restoreEmbeddedThemeForCurrentPolarity() {
+	_materialYouFill.reset();
 	const auto night = _nightMode;
 	const auto path = night ? NightThemePath() : QString();
 	if (!started()) {
@@ -1144,7 +1164,7 @@ void ChatBackground::restoreEmbeddedThemeForCurrentPolarity() {
 		return;
 	}
 
-	const auto preserveWallpaper = !Data::IsDefaultWallPaper(_paper)
+	const auto preserveWallpaper = !usesEmbeddedPaper()
 		&& !Data::IsThemeWallPaper(_paper)
 		&& !Data::details::IsTestingThemeWallPaper(_paper)
 		&& !Data::details::IsTestingDefaultWallPaper(_paper)
@@ -1322,6 +1342,14 @@ void ChatBackground::reapplyWithNightMode(
 	}
 	const auto settingExactTheme = themePath.has_value();
 	const auto nightModeChanged = (newNightMode != _nightMode);
+	if (nightModeChanged && !settingExactTheme && _materialYouFill) {
+		const auto tiled = tile();
+		_nightMode = newNightMode;
+		(_nightMode ? _tileNightValue : _tileDayValue) = tiled;
+		Local::writeSettings();
+		_updates.fire({ BackgroundUpdate::Type::ApplyingTheme, tiled });
+		return;
+	}
 	const auto oldNightMode = _nightMode;
 	_nightMode = newNightMode;
 	auto read = settingExactTheme ? Saved() : Local::readThemeAfterSwitch();
@@ -1491,6 +1519,10 @@ void KeepApplied() {
 		return;
 	}
 	const auto saved = std::move(GlobalApplying.data);
+	if (saved.object.cloud.id || !IsEmbeddedTheme(saved.object.pathAbsolute)) {
+		Core::App().materialYou().disableForExternalTheme();
+		Background()->_materialYouFill.reset();
+	}
 	Local::writeTheme(saved);
 	ClearApplying();
 	Background()->keepApplied(saved.object, true);
@@ -1634,6 +1666,8 @@ void ApplyMaterialYouPalette(
 
 	style::main_palette::apply(palette);
 	if (GlobalBackground) {
+		Background()->_materialYouFill = QColor::fromRgba(
+			generated.defaultChatBackground);
 		Background()->applyMaterialYouAdjustableColors();
 	}
 	style::NotifyPaletteChanged();

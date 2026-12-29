@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "mtproto/mtproto_response.h"
 #include "ui/boxes/confirm_box.h"
+#include "wiredgram/wiredgram_edit_history_bridge.h"
 
 namespace Api {
 namespace {
@@ -164,7 +165,8 @@ mtpRequestId SuggestMedia(
 	const auto sentEntities = EntitiesToMTP(
 		session,
 		textWithEntities.entities,
-		ConvertOption::SkipLocal);
+		ConvertOption::SkipLocal,
+		item->history()->peer);
 
 	const auto updateRecentStickers = inputMedia
 		? Api::HasAttachedStickers(*inputMedia)
@@ -314,7 +316,8 @@ mtpRequestId EditMessage(
 	const auto sentEntities = EntitiesToMTP(
 		session,
 		textWithEntities.entities,
-		ConvertOption::SkipLocal);
+		ConvertOption::SkipLocal,
+		item->history()->peer);
 	const auto media = item->media();
 
 	const auto updateRecentStickers = inputMedia.has_value()
@@ -406,6 +409,7 @@ void EditMessageWithUploadedMedia(
 	const auto itemId = item->fullId();
 	const auto done = [=](Fn<void()> applyUpdates) {
 		if (const auto item = session->data().message(itemId)) {
+			WiredGram::CaptureSavedMediaEditBeforeClear(item);
 			item->removeFromSharedMediaIndex();
 			item->clearSavedMedia();
 			item->addToSharedMediaIndex();

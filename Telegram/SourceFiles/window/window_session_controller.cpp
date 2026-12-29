@@ -122,10 +122,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/chat/chat_theme.h"
 #include "ui/controls/userpic_button.h"
 #include "ui/effects/message_sending_animation_controller.h"
+#include "ui/layers/generic_box.h"
 #include "ui/style/style_palette_colorizer.h"
 #include "ui/text/format_values.h" // Ui::FormatPhone.
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
+#include "ui/widgets/labels.h"
 #include "ui/delayed_activation.h"
 #include "ui/dynamic_thumbnails.h"
 #include "ui/ui_utility.h"
@@ -135,6 +137,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller_link_info.h"
 #include "wiredgram/wiredgram_account_safety.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_chat_helpers.h"
 #include "styles/style_dialogs.h"
@@ -4275,6 +4278,47 @@ void SessionController::openPeerStory(
 	auto &stories = session().data().stories();
 	const auto id = FullStoryId{ peer->id, storyId };
 	const auto from = stories.lookup(id);
+	const auto openConfirmed = [=](not_null<Story*> story) {
+		const auto targetId = story->fullId();
+		auto &ghost = session().wiredgramGhost();
+		if (ghost.evaluateStoryOpen(peer->isSelf())
+			== WiredGram::StoryOpenAction::OpenDirectly) {
+			window().openInMediaView(OpenRequest(this, story, context));
+			return;
+		}
+		const auto proceed = crl::guard(&_storyOpenGuard, [=](
+				WiredGram::StoryPromptChoice choice) {
+			if (!session().wiredgramGhost().applyStoryPromptChoice(choice)) {
+				return;
+			}
+			const auto resolved = session().data().stories().lookup(targetId);
+			if (resolved) {
+				window().openInMediaView(
+					OpenRequest(this, *resolved, context));
+			} else {
+				session().wiredgramGhost().onStoryViewerClosed();
+			}
+		});
+		show(Box([=](not_null<Ui::GenericBox*> box) {
+			box->setTitle(tr::lng_wiredgram_story_prompt_title());
+			box->addRow(object_ptr<Ui::FlatLabel>(
+				box,
+				tr::lng_wiredgram_story_prompt_text(),
+				st::boxLabel));
+			box->addButton(tr::lng_wiredgram_story_prompt_enable(), [=] {
+				box->closeBox();
+				proceed(WiredGram::StoryPromptChoice::EnableGhostTemporarily);
+			});
+			box->addButton(tr::lng_cancel(), [=] {
+				box->closeBox();
+				proceed(WiredGram::StoryPromptChoice::Cancel);
+			});
+			box->addLeftButton(tr::lng_wiredgram_story_prompt_normal(), [=] {
+				box->closeBox();
+				proceed(WiredGram::StoryPromptChoice::OpenNormally);
+			});
+		}));
+	};
 	if (!from && from.error() == NoStory::Unknown) {
 		const auto done = crl::guard(&_storyOpenGuard, [=] {
 			openPeerStory(peer, storyId, context, onlyLive);
@@ -4287,11 +4331,11 @@ void SessionController::openPeerStory(
 			if (onlyLive && (!story || !(*story)->call())) {
 				showToast(tr::lng_stories_live_finished(tr::now));
 			} else if (story) {
-				window().openInMediaView(OpenRequest(this, *story, context));
+				openConfirmed(*story);
 			}
 		}));
 	} else if (from) {
-		window().openInMediaView(OpenRequest(this, *from, context));
+		openConfirmed(*from);
 	}
 }
 

@@ -43,7 +43,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "test/test_session_end.h"
 #include "webview/webview_interface.h"
 #include "window/themes/window_theme.h"
+#include "wiredgram/wiredgram_expiring_media.h"
 #include "wiredgram/wiredgram_local_database.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 namespace Storage {
 namespace {
@@ -216,6 +218,10 @@ QString Account::supportModePath() const {
 
 QString Account::wiredgramDatabasePath() const {
 	return _databasePath + u"wiredgram.db"_q;
+}
+
+QString Account::wiredgramExpiringMediaPath() const {
+	return _databasePath + WiredGram::ExpiringMediaArchive::StorageDirName();
 }
 
 WiredGram::LocalDatabase *Account::wiredgramDatabase() {
@@ -868,6 +874,11 @@ void Account::reset() {
 	if (const auto status = WiredGram::LocalDatabase::RemoveFiles(
 			wiredgramDatabasePath()); !status) {
 		LOG(("WiredGram Error: could not remove local database: %1"
+			).arg(status.message));
+	}
+	if (const auto status = WiredGram::ExpiringMediaArchive::RemoveDirectory(
+			wiredgramExpiringMediaPath()); !status) {
+		LOG(("WiredGram Error: could not remove TTL media directory: %1"
 			).arg(status.message));
 	}
 
@@ -2650,6 +2661,9 @@ void Account::importOldRecentStickers() {
 			(SetFlag::Installed | SetFlag::Special),
 			kDefaultStickerInstallDate)).first->second.get();
 
+	const auto recentLimit = WiredGram::LocalRecentStickersLimit(
+		_owner->session().serverConfig().stickersRecentLimit,
+		{ _owner->session().isPremiumReal() });
 	QMap<uint64, bool> read;
 	while (!stickers.stream.atEnd()) {
 		quint64 id, access;
@@ -2698,9 +2712,7 @@ void Account::importOldRecentStickers() {
 			custom->stickers.push_back(doc);
 			++custom->count;
 		}
-		if (std::abs(value) > 1
-			&& (recent.size()
-				< _owner->session().serverConfig().stickersRecentLimit)) {
+		if (std::abs(value) > 1 && recent.size() < recentLimit) {
 			recent.push_back({ doc, ushort(std::abs(value)) });
 		}
 	}

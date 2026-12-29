@@ -15,9 +15,11 @@ namespace WiredGram::MaterialYou {
 
 MaterialYouController::MaterialYouController(
 	AppearanceService &service,
-	std::unique_ptr<ThemeHost> host)
+	std::unique_ptr<ThemeHost> host,
+	std::unique_ptr<WallpaperSeedService> wallpaper)
 : _service(service)
 , _host(std::move(host))
+, _wallpaper(std::move(wallpaper))
 , _activeSeed(_service.current().resolvedSeed)
 , _darkMode(_host ? _host->isNightMode() : false) {
 }
@@ -40,7 +42,33 @@ void MaterialYouController::start() {
 		}
 	}, _lifetime);
 
+	if (_wallpaper) {
+		_wallpaper->seedExtracted(
+		) | rpl::on_next([this](std::optional<Argb> seed) {
+			finishStartupWallpaperCheck(seed);
+		}, _lifetime);
+
+		_wallpaper->providerChanges(
+		) | rpl::on_next([this] {
+			if (_started
+				&& _service.settings().source() == SeedSource::DesktopWallpaper) {
+				_wallpaper->requestRefresh(
+					_darkMode,
+					WallpaperRefreshMode::Debounced);
+			}
+		}, _lifetime);
+	}
+
 	syncState(true);
+
+	if (_wallpaper
+		&& _service.settings().source() == SeedSource::DesktopWallpaper) {
+		_wallpaperSynced = true;
+		_wallpaperSyncedDark = _darkMode;
+		_wallpaper->requestRefresh(
+			_darkMode,
+			WallpaperRefreshMode::StartupRevalidate);
+	}
 }
 
 bool MaterialYouController::started() const {
@@ -92,8 +120,13 @@ void MaterialYouController::setDarkMode(bool dark) {
 		return;
 	}
 	_darkMode = dark;
-	if (_started && _wasEnabled) {
+	if (!_started) {
+		return;
+	}
+	if (_wasEnabled) {
 		syncState(false);
+	} else {
+		syncWallpaperSource(_service.settings().source());
 	}
 }
 
@@ -112,6 +145,24 @@ void MaterialYouController::setWallpaperSeedArgb(std::optional<Argb> argb) {
 void MaterialYouController::finishStartupWallpaperCheck(
 		std::optional<Argb> argb) {
 	setWallpaperSeedArgb(argb);
+}
+
+void MaterialYouController::refreshFromWallpaper() {
+	if (!_wallpaper) {
+		return;
+	}
+	_wallpaperSynced = true;
+	_wallpaperSyncedDark = _darkMode;
+	_wallpaper->requestRefresh(_darkMode, WallpaperRefreshMode::ManualForce);
+}
+
+void MaterialYouController::recheckWallpaperOnActivate() {
+	if (!_started
+		|| !_wallpaper
+		|| _service.settings().source() != SeedSource::DesktopWallpaper) {
+		return;
+	}
+	_wallpaper->recheckOnActivate(_darkMode);
 }
 
 void MaterialYouController::refreshOsAppearance() {
@@ -157,6 +208,9 @@ void MaterialYouController::syncState(bool fromStartup) {
 			_darkMode = _host->isNightMode();
 			_host->restoreEmbeddedTheme(_darkMode);
 		}
+		if (!fromStartup) {
+			syncWallpaperSource(state.settings.source);
+		}
 		return;
 	}
 
@@ -177,6 +231,26 @@ void MaterialYouController::syncState(bool fromStartup) {
 	_wasEnabled = true;
 	_activeSeed = seed;
 	applyFor(seed, state.contrastLevel);
+
+	if (!fromStartup) {
+		syncWallpaperSource(state.settings.source);
+	}
+}
+
+void MaterialYouController::syncWallpaperSource(SeedSource source) {
+	if (!_wallpaper) {
+		return;
+	}
+	if (source != SeedSource::DesktopWallpaper) {
+		_wallpaper->cancelPending();
+		_wallpaperSynced = false;
+		return;
+	}
+	if (!_wallpaperSynced || _wallpaperSyncedDark != _darkMode) {
+		_wallpaperSynced = true;
+		_wallpaperSyncedDark = _darkMode;
+		_wallpaper->requestRefresh(_darkMode, WallpaperRefreshMode::Immediate);
+	}
 }
 
 void MaterialYouController::applyFor(

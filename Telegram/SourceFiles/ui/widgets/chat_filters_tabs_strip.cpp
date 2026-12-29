@@ -36,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 #include "styles/style_dialogs.h" // dialogsSearchTabs
 #include "styles/style_media_player.h" // mediaPlayerMenuCheck
@@ -150,7 +151,8 @@ void ShowFiltersListMenu(
 		parent,
 		st::popupMenuWithIcons);
 
-	const auto reorderAll = session->user()->isPremium();
+	const auto reorderAll = WiredGram::CanReorderAllChatsFolder(
+		{ session->isPremiumReal() });
 	const auto maxLimit = (reorderAll ? 1 : 0)
 		+ Data::PremiumLimits(session).dialogFiltersCurrent();
 	const auto premiumFrom = (reorderAll ? 0 : 1) + maxLimit;
@@ -384,7 +386,8 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 		if ((list.size() <= 1 && !slider->width()) || state->ignoreRefresh) {
 			return;
 		}
-		const auto reorderAll = session->user()->isPremium();
+		const auto reorderAll = WiredGram::CanReorderAllChatsFolder(
+			{ session->isPremiumReal() });
 		if (!reorderAll) {
 			session->data().chatsFilters().moveAllToFront();
 		}
@@ -573,7 +576,8 @@ not_null<Ui::RpWidget*> AddChatFiltersTabsStrip(
 	rpl::combine(
 		rpl::single(rpl::empty) | rpl::then(
 			session->data().chatsFilters().changed()),
-		Data::AmPremiumValue(session) | rpl::to_empty
+		Data::AmPremiumValue(session) | rpl::to_empty,
+		WiredGram::LocalFolderUnlocksEnabledValue() | rpl::to_empty
 	) | rpl::on_next(rebuild, wrap->lifetime());
 
 	session->data().chatsFilters().isChatlistChanged(

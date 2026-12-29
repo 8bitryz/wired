@@ -67,9 +67,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_lock_widgets.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_archive_manager.h"
 #include "wiredgram/wiredgram_deleted_archive.h"
+#include "wiredgram/wiredgram_edit_history.h"
+#include "wiredgram/wiredgram_expiring_media.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 #include "wiredgram/wiredgram_hidden_participants.h"
+#include "wiredgram/wiredgram_hidden_participants_bridge.h"
+#include "wiredgram/wiredgram_hidden_participants_persistence.h"
 #include "wiredgram/wiredgram_settings.h"
 
 #include "styles/style_layers.h"
@@ -122,6 +127,24 @@ Session::Session(
 	_userId.bare,
 	local().wiredgramDatabase(),
 	_wiredgramGhost.get()))
+, _wiredgramEditHistory(std::make_unique<WiredGram::EditHistoryArchive>(
+	WiredGram::Settings::Global(),
+	_userId.bare,
+	local().wiredgramDatabase()))
+, _wiredgramExpiringMedia(std::make_unique<WiredGram::ExpiringMediaArchive>(
+	WiredGram::Settings::Global(),
+	_userId.bare,
+	local().wiredgramDatabase(),
+	local().wiredgramExpiringMediaPath()))
+, _wiredgramArchiveManager(std::make_unique<WiredGram::ArchiveManager>(
+	WiredGram::Settings::Global(),
+	*_wiredgramDeletedArchive,
+	*_wiredgramEditHistory,
+	*_wiredgramExpiringMedia,
+	local().wiredgramDatabase()))
+, _wiredgramHiddenParticipantsPersistence(
+	std::make_unique<WiredGram::SqlHiddenParticipantsPersistence>(
+		local().wiredgramDatabase()))
 , _wiredgramHiddenParticipants(
 	std::make_unique<WiredGram::HiddenParticipantsStore>(
 		WiredGram::Settings::Global()))
@@ -203,8 +226,54 @@ Session::Session(
 , _cachedReactionIconFactory(std::make_unique<ReactionIconFactory>())
 , _supportHelper(Support::Helper::Create(this))
 , _fastButtonsBots(std::make_unique<Support::FastButtonsBots>(this))
-, _saveSettingsTimer([=] { saveSettings(); }) {
+, _saveSettingsTimer([=] { saveSettings(); })
+, _wiredgramArchivePruneTimer([=] {
+	_wiredgramArchiveManager->runRetentionPruning(
+		int64(base::unixtime::now()));
+}) {
 	Expects(_settings != nullptr);
+
+	_wiredgramHiddenParticipants->setPersistence(
+		_wiredgramHiddenParticipantsPersistence.get());
+
+	_wiredgramArchiveManager->runRetentionPruning(
+		int64(base::unixtime::now()));
+	_wiredgramArchivePruneTimer.callEach(
+		WiredGram::ArchiveManager::kPeriodicPruneIntervalMs);
+	_wiredgramEditHistory->markConfigChanges(
+	) | rpl::on_next([=] {
+		for (const auto &[peerId, msgId]
+				: _wiredgramEditHistory->cachedEditedMessages()) {
+			if (const auto item = _data->message(PeerId(peerId), MsgId(msgId))) {
+				_data->requestItemResize(item);
+			}
+		}
+	}, _lifetime);
+	_wiredgramEditHistory->revisionsChanged(
+	) | rpl::on_next([=](const std::pair<uint64, int64> &key) {
+		if (key.second > 0) {
+			if (const auto item = _data->message(
+					PeerId(key.first),
+					MsgId(key.second))) {
+				_data->requestItemResize(item);
+			}
+		} else if (const auto history = _data->historyLoaded(PeerId(key.first))) {
+			history->forceFullResize();
+		}
+	}, _lifetime);
+	_wiredgramExpiringMedia->entriesChanged(
+	) | rpl::on_next([=](const std::pair<uint64, int64> &key) {
+		if (key.second > 0) {
+			if (const auto item = _data->message(
+					PeerId(key.first),
+					MsgId(key.second))) {
+				_data->requestItemResize(item);
+				_data->requestItemRepaint(item);
+			}
+		} else if (const auto history = _data->historyLoaded(PeerId(key.first))) {
+			history->forceFullResize();
+		}
+	}, _lifetime);
 
 	_api->requestTermsUpdate();
 	_api->requestFullPeer(_user);
@@ -251,6 +320,15 @@ Session::Session(
 				});
 			saveSettingsDelayed();
 		}
+
+		_wiredgramHiddenParticipants->enabledValue(
+		) | rpl::filter([](bool enabled) {
+			return enabled;
+		}) | rpl::on_next([=] {
+			WiredGram::HydrateHiddenParticipants(
+				this,
+				*_wiredgramHiddenParticipantsPersistence);
+		}, _lifetime);
 	}, [=] {
 		// Storage::Account uses Main::Account::session() in those methods.
 		// So they can't be called during Main::Session construction.
@@ -342,8 +420,11 @@ QByteArray Session::validTmpPassword() const {
 void Session::finishLogout() {
 	Wallet::CloseWallet(this);
 	unlockTerms();
+	_wiredgramArchivePruneTimer.cancel();
 	_wiredgramGhost->clearLocalState();
 	_wiredgramDeletedArchive->clearLocalState();
+	_wiredgramEditHistory->clearLocalState();
+	_wiredgramExpiringMedia->clearLocalState();
 	_wiredgramHiddenParticipants->clearAll();
 	data().stories().drafts().clear();
 	data().stories().editSources().clear();
@@ -352,6 +433,7 @@ void Session::finishLogout() {
 }
 
 Session::~Session() {
+	_wiredgramHiddenParticipants->setPersistence(nullptr);
 	Wallet::CloseWallet(this);
 	unlockTerms();
 	data().clear();

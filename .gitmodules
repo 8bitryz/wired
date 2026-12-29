@@ -26,7 +26,8 @@
 	branch = wiredgram
 [submodule "Telegram/lib_lottie"]
 	path = Telegram/lib_lottie
-	url = https://github.com/desktop-app/lib_lottie.git
+	url = https://gitlab.com/8888moe/lib_lottie.git
+	branch = wiredgram
 [submodule "Telegram/lib_tl"]
 	path = Telegram/lib_tl
 	url = https://github.com/desktop-app/lib_tl.git

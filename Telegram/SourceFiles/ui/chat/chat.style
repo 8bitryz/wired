@@ -493,6 +493,18 @@ historyAdminLogWhatIsThis: IconButton(historyAttach) {
 	iconOver: icon {{ "menu/faq", windowActiveTextFg }};
 }
 
+historyDeletedArchiveCardMaxWidth: 680px;
+historyDeletedArchiveCardOuterPadding: margins(16px, 6px, 16px, 6px);
+historyDeletedArchiveCardInnerPadding: margins(14px, 10px, 14px, 10px);
+historyDeletedArchiveCardRowSkip: 6px;
+historyDeletedArchiveCardCheckSkip: 8px;
+historyDeletedArchiveListTopSkip: 8px;
+historyDeletedArchiveListBottomSkip: 12px;
+historyDeletedArchiveEmptyPadding: margins(24px, 32px, 24px, 32px);
+historyDeletedArchiveSelectionBarHeight: 46px;
+historyDeletedArchiveSelectionBarPadding: 12px;
+historyDeletedArchiveSelectionBarButtonSkip: 8px;
+
 historyFastShareSize: topPeersSelectorUserpicSize;
 historyFastShareLeft: 13px;
 historyMessageMenuVerticalSkip: 9px;
@@ -936,6 +948,10 @@ chatSuggestDeclineIcon: IconEmoji {
 chatSuggestChangeIcon: IconEmoji {
 	icon: icon{{ "chat/paid_edit", windowFg }};
 	padding: margins(0px, -2px, 0px, 0px);
+}
+historyWiredGramEditedIconEmoji: IconEmoji {
+	icon: icon{{ "chat/paid_edit-14x14", windowFg }};
+	padding: margins(0px, 2px, 0px, 0px);
 }
 
 

@@ -1077,7 +1077,10 @@ void EditCaptionBox::setupEmojiPanel() {
 		const auto info = data.document->sticker();
 		if (info
 			&& info->setType == Data::StickersType::Emoji
-			&& !_controller->session().premium()) {
+			&& !_controller->session().premium()
+			&& !Data::AllowEmojiWithoutPremium(
+				_historyItem->history()->peer,
+				data.document)) {
 			ShowPremiumPreviewBox(
 				_controller,
 				PremiumFeature::AnimatedEmoji);

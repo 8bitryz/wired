@@ -34,6 +34,9 @@ inline constexpr auto kMaxPackIdLength = 64;
 inline constexpr auto kMaxPackNameLength = 64;
 inline constexpr auto kMaxAuthorLength = 128;
 inline constexpr auto kMaxVersionLength = 64;
+inline constexpr auto kMaxLicenseLength = 64;
+inline constexpr auto kMaxLicenseUrlLength = 256;
+inline constexpr auto kMaxAttributionLength = 512;
 inline constexpr auto kMaxRasterSide = 4096;
 inline constexpr auto kBundledSolarPackId = QLatin1StringView("solar");
 
@@ -59,6 +62,9 @@ struct IconPackMetadata {
 	QString packName;
 	QString author;
 	QString version;
+	QString license;
+	QString licenseUrl;
+	QString attribution;
 };
 
 struct LottieStaticKeyframe {
@@ -90,6 +96,9 @@ public:
 
 	[[nodiscard]] const IconPackMetadata &metadata() const {
 		return _metadata;
+	}
+	[[nodiscard]] const QString &licenseText() const {
+		return _licenseText;
 	}
 	[[nodiscard]] int resolvedDesktopIconCount() const {
 		return int(_resolvedDesktopKeys.size());
@@ -125,6 +134,7 @@ private:
 	friend struct IconPackArchiveBuilder;
 
 	IconPackMetadata _metadata;
+	QString _licenseText;
 	base::flat_map<QString, QByteArray> _desktopStaticIcons;
 	base::flat_map<QString, QByteArray> _iconsStaticByKey;
 	base::flat_map<QString, LottieOverride> _desktopLottieOverrides;

@@ -32,6 +32,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/text_utilities.h"
 #include "window/window_session_controller.h"
 #include "wiredgram/wiredgram_deleted_archive.h"
+#include "wiredgram/wiredgram_edit_history.h"
+#include "wiredgram/wiredgram_edit_history_bridge.h"
+#include "wiredgram/wiredgram_expiring_media_bridge.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_credits.h"
@@ -154,6 +157,9 @@ int BottomInfo::firstLineWidth() const {
 
 bool BottomInfo::isWide() const {
 	return (_data.flags & Data::Flag::Edited)
+		|| (_data.flags & Data::Flag::WiredGramEdited)
+		|| (_data.flags & Data::Flag::WiredGramDeleted)
+		|| (_data.flags & Data::Flag::WiredGramBurnt)
 		|| _data.scheduleRepeatPeriod
 		|| !_data.author.isEmpty()
 		|| !_views.isEmpty()
@@ -519,10 +525,23 @@ void BottomInfo::layoutDateText() {
 	const auto editedPrimary = !updated
 		&& (_data.flags & Data::Flag::EditedPrimary)
 		&& !(_data.flags & Data::Flag::ForwardedDate);
+	const auto hasSavedEdits = (_data.flags & Data::Flag::WiredGramEdited)
+		&& !(_data.flags & Data::Flag::Sponsored);
+	const auto &editHistory = _reactionsOwner->session().wiredgramEditHistory();
+	const auto useEditedIcon = hasSavedEdits
+		&& !updated
+		&& (editHistory.editedMarkStyle() == WiredGram::EditedMarkStyle::Icon);
+	const auto customEditedText = (hasSavedEdits && !updated && !useEditedIcon)
+		? editHistory.editedMark().trimmed()
+		: QString();
 	const auto edited = editedPrimary
 		? QString()
 		: updated
 		? (tr::lng_ephemeral_updated(tr::now) + ' ')
+		: useEditedIcon
+		? QString()
+		: !customEditedText.isEmpty()
+		? (customEditedText + ' ')
 		: (_data.flags & Data::Flag::Edited)
 		? (tr::lng_edited(tr::now) + ' ')
 		: (_data.flags & Data::Flag::EstimateDate)
@@ -539,16 +558,28 @@ void BottomInfo::layoutDateText() {
 	const auto deletedPrefix = !deletedMark.isEmpty()
 		? (deletedMark + ' ')
 		: QString();
+	const auto burntMark = (_data.flags & Data::Flag::WiredGramBurnt)
+		? tr::lng_wiredgram_expiring_burnt_mark(tr::now).trimmed()
+		: QString();
+	const auto burntPrefix = !burntMark.isEmpty()
+		? (burntMark + ' ')
+		: QString();
 	const auto author = _data.author;
 	const auto prefix = !author.isEmpty() ? u", "_q : QString();
-	const auto date = deletedPrefix + (editedPrimary
+	const auto dateBody = editedPrimary
 		? FormatEditedDate(_data.date, _data.editedDate)
 		: edited + ((_data.flags
 			& (Data::Flag::ForwardedDate | Data::Flag::FullDate))
 		? Ui::FormatDateTimeSavedFrom(_data.date)
-		: QLocale().toString(_data.date.time(), QLocale::ShortFormat)));
+		: QLocale().toString(_data.date.time(), QLocale::ShortFormat));
+	const auto date = deletedPrefix + burntPrefix + dateBody;
 	const auto afterAuthor = prefix + date;
-	const auto afterAuthorWidth = st::msgDateFont->width(afterAuthor);
+	const auto iconExtraWidth = useEditedIcon
+		? (st::historyWiredGramEditedIconEmoji.icon.width()
+			+ st::msgDateFont->spacew)
+		: 0;
+	const auto afterAuthorWidth = st::msgDateFont->width(afterAuthor)
+		+ iconExtraWidth;
 	const auto authorWidth = st::msgDateFont->width(author);
 	const auto maxWidth = st::maxSignatureSize;
 	_authorElided = !author.isEmpty()
@@ -556,13 +587,6 @@ void BottomInfo::layoutDateText() {
 	const auto name = _authorElided
 		? st::msgDateFont->elided(author, maxWidth - afterAuthorWidth)
 		: author;
-	const auto full = (_data.flags & Data::Flag::Sponsored)
-		? QString()
-		: (_data.flags & Data::Flag::Imported)
-		? (date + ' ' + tr::lng_imported(tr::now))
-		: name.isEmpty()
-		? date
-		: (name + afterAuthor);
 	auto helper = Ui::Text::CustomEmojiHelper(
 		Core::TextContext({ .session = &_reactionsOwner->session() }));
 	auto marked = TextWithEntities();
@@ -584,7 +608,26 @@ void BottomInfo::layoutDateText() {
 			.textColor = false,
 		})).append("  ");
 	}
-	marked.append(full);
+	if (!(_data.flags & Data::Flag::Sponsored)) {
+		if (!name.isEmpty() && !(_data.flags & Data::Flag::Imported)) {
+			marked.append(name + prefix);
+		}
+		if (!deletedPrefix.isEmpty()) {
+			marked.append(deletedPrefix);
+		}
+		if (!burntPrefix.isEmpty()) {
+			marked.append(burntPrefix);
+		}
+		if (useEditedIcon) {
+			marked.append(
+				Ui::Text::IconEmoji(&st::historyWiredGramEditedIconEmoji)
+			).append(' ');
+		}
+		marked.append(dateBody);
+		if (_data.flags & Data::Flag::Imported) {
+			marked.append(' ' + tr::lng_imported(tr::now));
+		}
+	}
 	_authorEditedDate.setMarkedText(
 		st::msgDateTextStyle,
 		marked,
@@ -717,6 +760,12 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 	}
 	if (item->isWiredGramDeleted()) {
 		result.flags |= Flag::WiredGramDeleted;
+	}
+	if (WiredGram::HasSavedEditHistory(item)) {
+		result.flags |= Flag::WiredGramEdited;
+	}
+	if (WiredGram::IsExpiredPreservedItem(item)) {
+		result.flags |= Flag::WiredGramBurnt;
 	}
 	if (item->isPinned() && message->context() != Context::Pinned) {
 		result.flags |= Flag::Pinned;

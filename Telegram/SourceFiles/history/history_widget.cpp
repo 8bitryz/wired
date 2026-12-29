@@ -158,6 +158,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 #include "mainwidget.h"
 #include "media/audio/media_audio.h"
 #include "media/audio/media_audio_capture.h"
@@ -1260,7 +1261,8 @@ HistoryWidget::HistoryWidget(
 			return cancelledReply || cancelledSuggest;
 		};
 		if (action.replaceMediaOf) {
-		} else if (action.options.scheduled) {
+		} else if (action.options.scheduled
+			&& !action.options.ghostScheduled) {
 			if (!action.keepReply) {
 				cancelSent();
 			}
@@ -6511,7 +6513,7 @@ void HistoryWidget::sendTextWithTags(
 	}
 	session().changes().historyUpdated(
 		_history,
-		(options.scheduled
+		((options.scheduled && !options.ghostScheduled)
 			? Data::HistoryUpdate::Flag::ScheduledSent
 			: Data::HistoryUpdate::Flag::MessageSent));
 	if (wasScrollBottom) {
@@ -6584,6 +6586,8 @@ SendMenu::Details HistoryWidget::sendMenuDetails() const {
 		.type = type,
 		.barePeerId = _peer ? _peer->id.value : 0,
 		.effectAllowed = effectAllowed,
+		.silentByDefault = session().wiredgramGhost().shouldSendSilentByDefault(
+			Core::App().settings().sendSilentByDefault()),
 	};
 }
 

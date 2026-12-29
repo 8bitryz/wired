@@ -286,6 +286,10 @@ const std::vector<bool> &FakeThemeHost::restoredPolarities() const {
 	controller.setEnabled(true);
 	const auto restoresBeforeExternal = host->restoredPolarities().size();
 	controller.disableForExternalTheme();
+	const auto appliesAfterExternal = host->applied().size();
+	controller.setDarkMode(false);
+	controller.setCustomSeedArgb(0xFF628B99U);
+	controller.setSource(SeedSource::CustomColor);
 	const auto restoresAfterExternal = host->restoredPolarities().size();
 
 	return FirstFailure({
@@ -317,6 +321,10 @@ const std::vector<bool> &FakeThemeHost::restoredPolarities() const {
 			!controller.enabled()
 				&& !controller.appliedRequest().has_value()
 				&& restoresBeforeExternal == restoresAfterExternal),
+		ExpectTrue(
+			"external theme survives polarity and seed changes",
+			host->applied().size() == appliesAfterExternal
+				&& !ReadMaterialYouSettings(settings).enabled),
 	});
 }
 

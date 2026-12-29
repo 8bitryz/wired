@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/section_widget.h" // Window::ChatThemeValueFromPeer.
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_expiring_media_bridge.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
@@ -513,6 +514,8 @@ void ShowTTLMediaLayerWidget(
 	const auto media = item->media();
 	const auto document = media ? media->document() : nullptr;
 	const auto fullId = item->fullId();
+	WiredGram::EnsurePreservedExpiringMediaLoaded(item);
+	WiredGram::CaptureExpiringItemMedia(item);
 	if (!item->out()
 		&& document
 		&& (document->isVoiceMessage() || document->isVideoMessage())) {

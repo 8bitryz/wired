@@ -62,6 +62,13 @@ public:
 	void readInboxTill(not_null<HistoryItem*> item);
 	void readInboxTill(not_null<History*> history, MsgId tillId);
 	void readInboxOnNewMessage(not_null<HistoryItem*> item);
+	void readInboxOnGhostAction(
+		not_null<History*> history,
+		MsgId topicRootId = 0,
+		PeerId monoforumPeerId = 0);
+	void readUntilHere(not_null<HistoryItem*> item);
+	void markAllChatsReadLocally();
+	void markAllChatsReadOnServer();
 	void readClientSideMessage(not_null<HistoryItem*> item);
 	void sendPendingReadInbox(not_null<History*> history);
 	void reportDelivery(not_null<HistoryItem*> item);

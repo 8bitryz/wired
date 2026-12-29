@@ -55,11 +55,11 @@ cd wiredgram
 - [Inugram](https://github.com/teidesu/inugram) (MIT) — вдохновение для стиля README, минималистичной иконки `ワ/` и архитектуры стековых `.icons`-паков (Icon Pack)
 - [materialgram](https://github.com/kukuruzka165/materialgram) (GPL-3.0) — вдохновение для Material You Theme на десктопе
 - [exDesktop](https://github.com/metawka/exDesktop) (GPL-3.0 + Section 7 Additional Terms / дополнительные условия раздела 7) — вдохновение и референс для функций приватности, архива сообщений и интеграции Icon Pack; указан в соответствии с разделом 7, без брендинга и сервисов exDesktop
-- набор иконок **Solar** (Icon Pack) от [@r4in80w](https://t.me/r4in80w) ([480 Design](https://github.com/480-Design/Solar-Icon-Set)), лицензия [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (адаптирован и встроен как десктопный `.icons`-пак)
+- набор иконок **Solar** (Icon Pack) от Damir Tuarshev ([@r4in80w](https://t.me/r4in80w), [480 Design](https://github.com/480-Design/Solar-Icon-Set)), лицензия [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (адаптирован и встроен как десктопный `.icons`-пак; см. [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES))
 
 этот проект разрабатывается с использованием AI: часть дизайна, кода и документации создаётся при помощи LLM под ревью мейнтейнера. AI-assisted пулл-реквесты приветствуются, если это явно указано и изменения проверены.
 
 ## лицензия
 
 Распространяется под лицензией **GNU General Public License v3.0** (GPL-3.0) с исключением для линковки с OpenSSL, как и оригинальный `tdesktop` — см. [LICENSE](LICENSE) и [LEGAL](LEGAL).
-Встроенный набор иконок **Solar** (Icon Pack) распространяется под лицензией [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Встроенный набор иконок **Solar** (Icon Pack) распространяется под лицензией [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — см. [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).

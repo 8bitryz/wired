@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/gui">
+    <file alias="icon_packs/solar.icons">../../icon_packs/solar.icons</file>
+  </qresource>
+</RCC>

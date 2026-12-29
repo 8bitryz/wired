@@ -150,7 +150,8 @@ struct PreparedFileThumbnail {
 	auto sentEntities = Api::EntitiesToMTP(
 		&item->history()->session(),
 		caption.entities,
-		Api::ConvertOption::SkipLocal);
+		Api::ConvertOption::SkipLocal,
+		item->history()->peer);
 	const auto flags = !sentEntities.v.isEmpty()
 		? MTPDinputSingleMedia::Flag::f_entities
 		: MTPDinputSingleMedia::Flag(0);

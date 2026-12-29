@@ -622,7 +622,7 @@ this trap.
 
 ### Issue tracker
 
-GitHub Issues on `batyka2001/tdesktop` via `gh` CLI. See `docs/agents/issue-tracker.md`.
+GitLab Issues on `8888moe/wiredgram`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

@@ -7,17 +7,22 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_file_click_handler.h"
 
+#include "boxes/wiredgram_icon_pack_box.h"
 #include "chat_helpers/compose/compose_show.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
 #include "core/file_utilities.h"
 #include "data/data_document.h"
+#include "data/data_document_media.h"
 #include "data/data_document_resolver.h"
 #include "data/data_download_manager.h"
 #include "data/data_photo.h"
 #include "data/data_session.h"
 #include "main/main_session.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_icon_pack_preview.h"
+
+#include <gsl/util>
 
 FileClickHandler::FileClickHandler(FullMsgId context)
 : _context(context) {
@@ -178,7 +183,44 @@ void DocumentOpenWithClickHandler::Open(
 	}
 
 	data->saveFromDataSilent();
+	const auto &location = data->location(true);
 	const auto path = data->filepath(true);
+	if (WiredGram::IconPacks::IsIconPackDocumentName(data->filename(), path)) {
+		const auto session = &data->session();
+		const auto resolve = ChatHelpers::ResolveWindowDefault();
+		const auto controller = resolve(session);
+		const auto show = controller ? controller->uiShow() : nullptr;
+		if (!path.isEmpty() && !location.inMediaCache() && location.check()) {
+			if (!location.accessEnable()) {
+				WiredGram::IconPacks::ShowIconPackErrorBox(
+					show,
+					WiredGram::IconPacks::IconPackErrorCode::IoError);
+			} else {
+				const auto guard = gsl::finally(
+					[location = Core::FileLocation(location)] {
+						location.accessDisable();
+					});
+				WiredGram::IconPacks::OpenIconPackFromFile(
+					show,
+					controller,
+					path);
+			}
+		} else {
+			const auto media = data->activeMediaView();
+			if (media && !media->bytes().isEmpty()) {
+				WiredGram::IconPacks::OpenIconPackFromBytes(
+					show,
+					controller,
+					media->bytes());
+			} else {
+				DocumentSaveClickHandler::Save(
+					origin,
+					data,
+					DocumentSaveClickHandler::Mode::ToFile);
+			}
+		}
+		return;
+	}
 	if (!path.isEmpty()) {
 		const auto session = &data->session();
 		const auto itemId = v::is<FullMsgId>(origin.data)

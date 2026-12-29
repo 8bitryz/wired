@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wiredgram/wiredgram_material_you_palette.h"
 #include "wiredgram/wiredgram_material_you_settings.h"
 #include "wiredgram/wiredgram_os_appearance.h"
+#include "wiredgram/wiredgram_wallpaper_seed.h"
 
 #include <rpl/lifetime.h>
 #include <rpl/producer.h>
@@ -36,7 +37,8 @@ class MaterialYouController final {
 public:
 	MaterialYouController(
 		AppearanceService &service,
-		std::unique_ptr<ThemeHost> host);
+		std::unique_ptr<ThemeHost> host,
+		std::unique_ptr<WallpaperSeedService> wallpaper = nullptr);
 	MaterialYouController(const MaterialYouController &) = delete;
 	MaterialYouController &operator=(const MaterialYouController &) = delete;
 	~MaterialYouController();
@@ -60,6 +62,8 @@ public:
 	void setQtHighlightArgb(std::optional<Argb> argb);
 	void setWallpaperSeedArgb(std::optional<Argb> argb);
 	void finishStartupWallpaperCheck(std::optional<Argb> argb);
+	void refreshFromWallpaper();
+	void recheckWallpaperOnActivate();
 	void refreshOsAppearance();
 
 	bool setEnabled(bool enabled);
@@ -69,11 +73,13 @@ public:
 
 private:
 	void syncState(bool fromStartup);
+	void syncWallpaperSource(SeedSource source);
 	void applyFor(const ResolvedSeed &seed, double contrastLevel);
 	void updateCachedSeed(Argb seedArgb);
 
 	AppearanceService &_service;
 	std::unique_ptr<ThemeHost> _host;
+	std::unique_ptr<WallpaperSeedService> _wallpaper;
 	rpl::variable<ResolvedSeed> _activeSeed;
 	std::optional<PaletteRequest> _appliedRequest;
 	bool _started = false;
@@ -82,6 +88,8 @@ private:
 	bool _usingStartupCachedSeed = false;
 	bool _suppressDisableRestore = false;
 	bool _updatingCachedSeed = false;
+	bool _wallpaperSynced = false;
+	bool _wallpaperSyncedDark = false;
 	rpl::lifetime _lifetime;
 
 };

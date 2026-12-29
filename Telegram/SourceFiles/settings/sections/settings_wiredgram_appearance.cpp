@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "settings/sections/settings_chat.h"
 #include "settings/sections/settings_wiredgram.h"
+#include "settings/sections/settings_wiredgram_icon_packs.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
 #include "ui/effects/animations.h"
@@ -515,6 +516,30 @@ void BuildMaterialYouSection(SectionBuilder &builder) {
 		},
 	});
 
+	auto wallpaperModeShown = materialYou.settings().sourceValue(
+	) | rpl::map([](SeedSource source) {
+		return source == SeedSource::DesktopWallpaper;
+	});
+	builder.scope([&] {
+		builder.addButton({
+			.id = u"wiredgram/appearance/material_you/refresh_wallpaper"_q,
+			.title = tr::lng_settings_wiredgram_material_you_refresh_wallpaper(),
+			.st = &st::settingsButtonNoIcon,
+			.onClick = [] {
+				Core::App().materialYou().refreshFromWallpaper();
+			},
+			.keywords = {
+				u"wiredgram"_q,
+				u"material you"_q,
+				u"wallpaper"_q,
+				u"desktop wallpaper"_q,
+				u"refresh"_q,
+				u"extract"_q,
+				u"seed"_q,
+			},
+		});
+	}, std::move(wallpaperModeShown));
+
 	auto customModeShown = materialYou.settings().sourceValue(
 	) | rpl::map([](SeedSource source) {
 		return source == SeedSource::CustomColor;
@@ -570,13 +595,16 @@ void BuildMaterialYouSection(SectionBuilder &builder) {
 
 void BuildIconPackSection(SectionBuilder &builder) {
 	builder.addSkip();
-	builder.addSubsectionTitle({
-		.id = u"wiredgram/appearance/icon_pack"_q,
-		.title = tr::lng_settings_wiredgram_icon_pack(),
+	builder.addSectionButton({
+		.title = tr::lng_settings_wiredgram_icon_packs(),
+		.targetSection = WiredGramIconPacksId(),
+		.icon = { &st::menuIconCustomize },
 		.keywords = {
 			u"wiredgram"_q,
 			u"icon pack"_q,
+			u"icon packs"_q,
 			u"icons"_q,
+			u"solar"_q,
 			u"lottie"_q,
 		},
 	});

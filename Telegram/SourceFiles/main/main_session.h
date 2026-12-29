@@ -90,9 +90,13 @@ class Session;
 } // namespace Wallet
 
 namespace WiredGram {
+class ArchiveManager;
 class DeletedMessageArchive;
+class EditHistoryArchive;
+class ExpiringMediaArchive;
 class GhostModePolicy;
 class HiddenParticipantsStore;
+class SqlHiddenParticipantsPersistence;
 } // namespace WiredGram
 
 namespace Main {
@@ -240,6 +244,17 @@ public:
 	[[nodiscard]] WiredGram::DeletedMessageArchive &wiredgramDeletedArchive() const {
 		return *_wiredgramDeletedArchive;
 	}
+	[[nodiscard]] WiredGram::EditHistoryArchive &wiredgramEditHistory() const {
+		return *_wiredgramEditHistory;
+	}
+	[[nodiscard]] auto wiredgramExpiringMedia() const
+	-> WiredGram::ExpiringMediaArchive & {
+		return *_wiredgramExpiringMedia;
+	}
+	[[nodiscard]] auto wiredgramArchiveManager() const
+	-> WiredGram::ArchiveManager & {
+		return *_wiredgramArchiveManager;
+	}
 	[[nodiscard]] auto wiredgramHiddenParticipants() const
 	-> WiredGram::HiddenParticipantsStore & {
 		return *_wiredgramHiddenParticipants;
@@ -341,6 +356,13 @@ private:
 	const std::unique_ptr<SessionSettings> _settings;
 	const std::unique_ptr<WiredGram::GhostModePolicy> _wiredgramGhost;
 	const std::unique_ptr<WiredGram::DeletedMessageArchive> _wiredgramDeletedArchive;
+	const std::unique_ptr<WiredGram::EditHistoryArchive> _wiredgramEditHistory;
+	const std::unique_ptr<WiredGram::ExpiringMediaArchive>
+		_wiredgramExpiringMedia;
+	const std::unique_ptr<WiredGram::ArchiveManager>
+		_wiredgramArchiveManager;
+	const std::unique_ptr<WiredGram::SqlHiddenParticipantsPersistence>
+		_wiredgramHiddenParticipantsPersistence;
 	const std::unique_ptr<WiredGram::HiddenParticipantsStore>
 		_wiredgramHiddenParticipants;
 	const std::unique_ptr<Data::Changes> _changes;
@@ -398,6 +420,7 @@ private:
 	base::flat_set<not_null<Window::SessionController*>> _windows;
 	rpl::event_stream<> _windowAdded;
 	base::Timer _saveSettingsTimer;
+	base::Timer _wiredgramArchivePruneTimer;
 
 	rpl::variable<FreezeInfo> _frozen;
 

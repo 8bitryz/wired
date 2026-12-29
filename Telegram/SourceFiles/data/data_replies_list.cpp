@@ -953,11 +953,15 @@ void RepliesList::readTill(
 		MsgId tillId,
 		HistoryItem *tillIdItem) {
 	if (!IsServerMsgId(tillId)) {
+		_history->session().wiredgramGhost().clearReadOnce(
+			_history->peer->id.value);
 		return;
 	}
+	const auto ghostPassthrough = _history->session().wiredgramGhost()
+		.hasReadOnce(_history->peer->id.value);
 	const auto was = computeInboxReadTillFull();
 	const auto now = tillId;
-	if (now < was) {
+	if (now < was && !ghostPassthrough) {
 		return;
 	}
 	const auto unreadCount = ComputeUnreadCountLocally(
@@ -978,11 +982,17 @@ void RepliesList::readTill(
 				post->setCommentsInboxReadTill(now);
 			}
 		}
-		if (!_readRequestTimer.isActive()) {
-			_readRequestTimer.callOnce(fast ? 0 : kReadRequestTimeout);
-		} else if (fast && _readRequestTimer.remainingTime() > 0) {
-			_readRequestTimer.callOnce(0);
+		if (!ghostPassthrough) {
+			if (!_readRequestTimer.isActive()) {
+				_readRequestTimer.callOnce(fast ? 0 : kReadRequestTimeout);
+			} else if (fast && _readRequestTimer.remainingTime() > 0) {
+				_readRequestTimer.callOnce(0);
+			}
 		}
+	}
+	if (ghostPassthrough) {
+		_explicitReadTillId = tillId;
+		sendReadTillRequest();
 	}
 	if (const auto topic = _history->peer->forumTopicFor(_rootId)) {
 		Core::App().notifications().clearIncomingFromTopic(topic);
@@ -996,7 +1006,10 @@ void RepliesList::sendReadTillRequest() {
 	const auto api = &_history->session().api();
 	api->request(base::take(_readRequestId)).cancel();
 
-	const auto tillId = computeInboxReadTillFull();
+	const auto explicitTill = base::take(_explicitReadTillId);
+	const auto tillId = explicitTill
+		? explicitTill
+		: computeInboxReadTillFull();
 	auto &ghost = _history->session().wiredgramGhost();
 	const auto peerId = _history->peer->id.value;
 	const auto topicKey = WiredGram::GhostModePolicy::TopicKey(_rootId.bare);

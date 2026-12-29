@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <unordered_set>
 #include <utility>
 
@@ -49,6 +50,57 @@ bool MergeProfile(
 		changed = true;
 	}
 	return changed;
+}
+
+[[nodiscard]] QString NormalizeSearchText(QStringView text) {
+	const auto decomposed = text.toString().normalized(
+		QString::NormalizationForm_D);
+	auto result = QString();
+	result.reserve(decomposed.size());
+	for (const auto ch : decomposed) {
+		if (ch.category() != QChar::Mark_NonSpacing) {
+			result.append(ch);
+		}
+	}
+	return result.toLower();
+}
+
+[[nodiscard]] bool IsWordSeparator(QChar ch) {
+	return ch.isSpace()
+		|| ch.isPunct()
+		|| (ch == u'+')
+		|| (ch == u'<')
+		|| (ch == u'>')
+		|| (ch.unicode() == 0);
+}
+
+[[nodiscard]] std::vector<QString> SplitSearchWords(
+		QStringView normalizedText) {
+	auto words = std::vector<QString>();
+	auto start = qsizetype(-1);
+	for (auto i = qsizetype(0); i != normalizedText.size(); ++i) {
+		if (IsWordSeparator(normalizedText[i])) {
+			if (start >= 0) {
+				words.push_back(
+					normalizedText.mid(start, i - start).toString());
+				start = -1;
+			}
+		} else if (start < 0) {
+			start = i;
+		}
+	}
+	if (start >= 0) {
+		words.push_back(normalizedText.mid(start).toString());
+	}
+	return words;
+}
+
+[[nodiscard]] QString NormalizedUsername(const QString &username) {
+	auto trimmed = username.trimmed();
+	if (trimmed.startsWith(u'@')) {
+		trimmed = trimmed.mid(1);
+	}
+	return NormalizeSearchText(trimmed);
 }
 
 } // namespace
@@ -116,6 +168,88 @@ HiddenParticipantMergeResult MergeHiddenParticipants(
 		if (entry.userId != 0 && seen.insert(entry.userId).second) {
 			result.userIds.push_back(entry.userId);
 			++result.discoveredCount;
+		}
+	}
+	return result;
+}
+
+bool MatchesHiddenParticipantQuery(
+		const HiddenParticipantProfile &profile,
+		const QString &query) {
+	const auto trimmed = query.trimmed();
+	if (trimmed.isEmpty()) {
+		return false;
+	}
+	const auto username = NormalizedUsername(profile.username);
+	if (trimmed.startsWith(u'@')) {
+		const auto normalizedHandle = NormalizeSearchText(trimmed.mid(1));
+		if (normalizedHandle.isEmpty() || username.isEmpty()) {
+			return false;
+		}
+		return username.startsWith(normalizedHandle);
+	}
+
+	const auto normalizedFull = NormalizeSearchText(trimmed);
+	if (normalizedFull.isEmpty()) {
+		return false;
+	}
+	if (!username.isEmpty() && username.startsWith(normalizedFull)) {
+		return true;
+	}
+
+	const auto queryWords = SplitSearchWords(normalizedFull);
+	if (queryWords.empty()) {
+		return false;
+	}
+
+	auto nameWords = SplitSearchWords(NormalizeSearchText(profile.firstName));
+	auto lastNameWords = SplitSearchWords(
+		NormalizeSearchText(profile.lastName));
+	nameWords.insert(
+		nameWords.end(),
+		std::make_move_iterator(lastNameWords.begin()),
+		std::make_move_iterator(lastNameWords.end()));
+
+	for (const auto &queryWord : queryWords) {
+		auto matched = !username.isEmpty() && username.startsWith(queryWord);
+		if (!matched) {
+			for (const auto &nameWord : nameWords) {
+				if (nameWord.startsWith(queryWord)) {
+					matched = true;
+					break;
+				}
+			}
+		}
+		if (!matched) {
+			return false;
+		}
+	}
+	return true;
+}
+
+std::vector<HiddenParticipantEntry> SearchHiddenParticipants(
+		const std::vector<HiddenParticipantEntry> &discovered,
+		const QString &query,
+		const std::vector<uint64> &excludeUserIds,
+		bool enabled) {
+	if (!enabled || discovered.empty() || query.trimmed().isEmpty()) {
+		return {};
+	}
+	auto seen = std::unordered_set<uint64>();
+	seen.reserve(excludeUserIds.size() + discovered.size());
+	for (const auto id : excludeUserIds) {
+		if (id != 0) {
+			seen.insert(id);
+		}
+	}
+	auto result = std::vector<HiddenParticipantEntry>();
+	for (const auto &entry : discovered) {
+		if (entry.userId == 0 || seen.contains(entry.userId)) {
+			continue;
+		}
+		if (MatchesHiddenParticipantQuery(entry.profile, query)) {
+			seen.insert(entry.userId);
+			result.push_back(entry);
 		}
 	}
 	return result;
@@ -429,6 +563,21 @@ HiddenParticipantMergeResult HiddenParticipantsStore::mergeForChannel(
 		adminUserIds,
 		entries(channelId),
 		enabled());
+}
+
+auto HiddenParticipantsStore::searchForChannel(
+		uint64 channelId,
+		const QString &query,
+		const std::vector<uint64> &excludeUserIds) const
+-> std::vector<HiddenParticipantEntry> {
+	if (!enabled()) {
+		return {};
+	}
+	return SearchHiddenParticipants(
+		entries(channelId),
+		query,
+		excludeUserIds,
+		true);
 }
 
 auto HiddenParticipantsStore::changes() const

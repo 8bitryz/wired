@@ -53,6 +53,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/vertical_list.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
@@ -852,14 +853,22 @@ void EditFilterBox(
 			rpl::combine(
 				session->premiumPossibleValue(),
 				session->data().chatsFilters().tagsEnabledValue(),
-				Data::AmPremiumValue(session)
-			) | rpl::map([=] (bool possible, bool tagsEnabled, bool premium) {
-				return possible && (tagsEnabled || !premium);
+				Data::AmPremiumValue(session),
+				WiredGram::LocalFolderUnlocksEnabledValue()
+			) | rpl::map([=] (
+					bool possible,
+					bool tagsEnabled,
+					bool,
+					bool) {
+				const auto canUseTags = WiredGram::CanUseLocalFolderTags(
+					{ session->isPremiumReal() });
+				return (possible || canUseTags) && (tagsEnabled || !canUseTags);
 			}),
 			anim::type::instant);
 
 		const auto &padding = st::defaultSubsectionTitlePadding;
-		const auto isPremium = session->premium();
+		const auto canUseTags = WiredGram::CanUseLocalFolderTags(
+			{ session->isPremiumReal() });
 		const auto titleWrap = colors->add(
 			object_ptr<Ui::FixedHeightWidget>(
 				colors,
@@ -948,7 +957,7 @@ void EditFilterBox(
 			const auto button = Ui::CreateChild<UserpicBuilder::CircleButton>(
 				line);
 			button->resize(side, side);
-			const auto progress = isPremium
+			const auto progress = canUseTags
 				? (state->colorIndex.current() == i)
 				: (i == kNoTag);
 			button->setSelectedProgress(progress);
@@ -991,7 +1000,7 @@ void EditFilterBox(
 				}
 				state->colorIndex = now;
 			});
-			if (!session->premium()) {
+			if (!canUseTags) {
 				button->setClickedCallback([w = window] {
 					ShowPremiumPreviewToBuy(w, PremiumFeature::FilterTags);
 				});
@@ -1013,7 +1022,7 @@ void EditFilterBox(
 			icon->resize(side, side);
 			icon->paintRequest() | rpl::on_next([=] {
 				auto p = QPainter(icon);
-				(session->premium()
+				(canUseTags
 					? st::windowFilterSmallRemove.icon
 					: st::historySendDisabledIcon).paintInCenter(
 						p,
@@ -1204,7 +1213,17 @@ void EditExistingFilter(
 	const auto doneCallback = [=](const Data::ChatFilter &result) {
 		Expects(id == result.id());
 
-		const auto tl = result.tl();
+		const auto stripColor = WiredGram::ShouldStripServerFilterColor(
+			{ session->isPremiumReal() });
+		if (stripColor) {
+			WiredGram::SetLocalFolderTagColor(
+				session->userId().bare,
+				id,
+				result.colorIndex());
+		}
+		const auto tl = stripColor
+			? result.withColorIndex(std::nullopt).tl()
+			: result.tl();
 		session->data().chatsFilters().apply(MTP_updateDialogFilter(
 			MTP_flags(MTPDupdateDialogFilter::Flag::f_filter),
 			MTP_int(id),

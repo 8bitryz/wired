@@ -8,15 +8,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/sections/settings_wiredgram_general.h"
 
 #include "lang/lang_keys.h"
+#include "main/main_session.h"
 #include "settings/sections/settings_wiredgram.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/widgets/buttons.h"
 #include "ui/wrap/vertical_layout.h"
+#include "window/window_session_controller.h"
 #include "wiredgram/wiredgram_local_premium.h"
 #include "wiredgram/wiredgram_hidden_participants.h"
 #include "wiredgram/wiredgram_registration_date.h"
 
+#include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
 
@@ -61,8 +65,99 @@ void BuildLocalPremiumSection(SectionBuilder &builder) {
 			WiredGram::SetHideAdsAndPromosEnabled(checked);
 		}, hideAds->lifetime());
 	}
+	const auto recent = builder.addButton({
+		.id = u"wiredgram/general/local_premium/recent_stickers"_q,
+		.title = tr::lng_settings_wiredgram_local_premium_recent_stickers(),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = WiredGram::LocalPremiumConfigValue(
+		) | rpl::map([](const WiredGram::LocalPremiumConfig &config) {
+			return config.moreRecentStickers;
+		}),
+		.keywords = { u"recent stickers"_q },
+	});
+	if (recent) {
+		recent->toggledValue(
+		) | rpl::filter([](bool checked) {
+			const auto config = WiredGram::ReadLocalPremiumConfig();
+			return checked != config.moreRecentStickers;
+		}) | rpl::on_next([](bool checked) {
+			WiredGram::SetMoreRecentStickers(checked);
+		}, recent->lifetime());
+	}
 	builder.addSkip();
 	builder.addDividerText(tr::lng_settings_wiredgram_local_premium_about());
+	builder.addSkip();
+	const auto folders = builder.addButton({
+		.id = u"wiredgram/general/local_premium/local_folders"_q,
+		.title = tr::lng_settings_wiredgram_local_premium_folders(),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = WiredGram::LocalFolderUnlocksEnabledValue(),
+		.keywords = {
+			u"wiredgram"_q,
+			u"local premium"_q,
+			u"folders"_q,
+			u"all chats"_q,
+			u"reorder"_q,
+			u"tags"_q,
+		},
+	});
+	if (folders) {
+		folders->toggledValue(
+		) | rpl::filter([](bool checked) {
+			return (checked != WiredGram::LocalFolderUnlocksEnabled());
+		}) | rpl::on_next([](bool checked) {
+			WiredGram::SetLocalFolderUnlocksEnabled(checked);
+		}, folders->lifetime());
+	}
+	builder.addSkip();
+	builder.addDividerText(
+		tr::lng_settings_wiredgram_local_premium_folders_about());
+	builder.addSkip();
+	const auto boost = builder.addButton({
+		.id = u"wiredgram/general/local_premium/boost_transfers"_q,
+		.title = tr::lng_settings_wiredgram_boost_transfers(),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = WiredGram::LocalPremiumConfigValue(
+		) | rpl::map([](const WiredGram::LocalPremiumConfig &config) {
+			return config.boostTransfers;
+		}),
+		.keywords = { u"download"_q, u"upload"_q, u"speed"_q },
+	});
+	if (boost) {
+		boost->toggledValue(
+		) | rpl::filter([](bool checked) {
+			const auto config = WiredGram::ReadLocalPremiumConfig();
+			return checked != config.boostTransfers;
+		}) | rpl::on_next([](bool checked) {
+			WiredGram::SetBoostTransfers(checked);
+		}, boost->lifetime());
+	}
+	builder.addSkip();
+	builder.addDividerText(tr::lng_settings_wiredgram_boost_transfers_about());
+	builder.addSkip();
+	const auto customEmoji = builder.addButton({
+		.id = u"wiredgram/general/local_premium/local_custom_emoji"_q,
+		.title = tr::lng_settings_wiredgram_local_premium_custom_emoji(),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = WiredGram::LocalCustomEmojiEnabledValue(),
+		.keywords = {
+			u"wiredgram"_q,
+			u"local premium"_q,
+			u"custom emoji"_q,
+			u"emoji"_q,
+		},
+	});
+	if (customEmoji) {
+		customEmoji->toggledValue(
+		) | rpl::filter([](bool checked) {
+			return (checked != WiredGram::LocalCustomEmojiEnabled());
+		}) | rpl::on_next([](bool checked) {
+			WiredGram::SetLocalCustomEmojiEnabled(checked);
+		}, customEmoji->lifetime());
+	}
+	builder.addSkip();
+	builder.addDividerText(
+		tr::lng_settings_wiredgram_local_premium_custom_emoji_about());
 }
 
 void BuildRegistrationDateSection(SectionBuilder &builder) {
@@ -139,6 +234,45 @@ void BuildHiddenParticipantsSection(SectionBuilder &builder) {
 			WiredGram::SetHiddenParticipantsEnabled(checked);
 		}, toggle->lifetime());
 	}
+	const auto controller = builder.controller();
+	builder.addButton({
+		.id = u"wiredgram/general/hidden_participants/clear_cache"_q,
+		.title = tr::lng_settings_wiredgram_hidden_participants_clear(),
+		.st = &st::settingsAttentionButton,
+		.onClick = [=] {
+			if (!controller) {
+				return;
+			}
+			const auto weak = base::make_weak(controller);
+			controller->show(Ui::MakeConfirmBox({
+				.text = tr::lng_settings_wiredgram_hidden_participants_clear_confirm(),
+				.confirmed = [=](Fn<void()> close) {
+					if (const auto strong = weak.get()) {
+						strong->session()
+							.wiredgramHiddenParticipants()
+							.clearAll();
+						close();
+						strong->showToast(
+							tr::lng_settings_wiredgram_hidden_participants_cleared(
+								tr::now));
+					} else {
+						close();
+					}
+				},
+				.confirmText = tr::lng_settings_wiredgram_hidden_participants_clear_button(),
+				.confirmStyle = &st::attentionBoxButton,
+			}));
+		},
+		.keywords = {
+			u"wiredgram"_q,
+			u"hidden participant"_q,
+			u"hidden participants"_q,
+			u"clear"_q,
+			u"cache"_q,
+			u"wipe"_q,
+			u"delete"_q,
+		},
+	});
 	builder.addSkip();
 	builder.addDividerText(
 		tr::lng_settings_wiredgram_hidden_participants_about());

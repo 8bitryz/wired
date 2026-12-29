@@ -11,6 +11,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/qt/qt_key_modifiers.h"
 #include "base/unixtime.h"
 #include "chat_helpers/compose/compose_show.h"
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "data/components/scheduled_messages.h"
 #include "data/data_document.h"
 #include "data/data_media_types.h"
@@ -35,6 +37,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/dynamic_thumbnails.h"
 #include "ui/rect.h"
 #include "ui/ui_utility.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_boxes.h"
 #include "styles/style_info.h"
@@ -225,7 +228,9 @@ void ScheduleBox(
 	auto notify = object_ptr<Ui::NotifyToggleButton>(
 		box,
 		*style.topButtonStyle,
-		initialOptions.sendSilent());
+		session->wiredgramGhost().effectiveSendSilent(
+			initialOptions.silent,
+			Core::App().settings().sendSilentByDefault()));
 	const auto button = notify.data();
 	const auto tooltip = button->lifetime().make_state<Ui::WarningTooltip>();
 	button->addClickHandler([=] { ShowNotifyTooltip(box, button, tooltip); });

@@ -618,14 +618,21 @@ void SavedSublist::readTill(
 		MsgId tillId,
 		HistoryItem *tillIdItem) {
 	if (!IsServerMsgId(tillId)) {
+		if (const auto parent = _parent->parentChat()) {
+			_parent->session().wiredgramGhost().clearReadOnce(parent->id.value);
+		}
 		return;
 	}
 	if (unreadMark()) {
 		owner().histories().changeSublistUnreadMark(this, false);
 	}
+	const auto parentChat = _parent->parentChat();
+	const auto ghostPassthrough = parentChat
+		&& _parent->session().wiredgramGhost().hasReadOnce(
+			parentChat->id.value);
 	const auto was = computeInboxReadTillFull();
 	const auto now = tillId;
-	if (now < was) {
+	if (now < was && !ghostPassthrough) {
 		return;
 	}
 	const auto unreadCount = ComputeUnreadCountLocally(
@@ -641,11 +648,17 @@ void SavedSublist::readTill(
 		|| !unreadCount.has_value();
 	if (was < now || (fast && now == was)) {
 		setInboxReadTill(now, unreadCount);
-		if (!_readRequestTimer.isActive()) {
-			_readRequestTimer.callOnce(fast ? 0 : kReadRequestTimeout);
-		} else if (fast && _readRequestTimer.remainingTime() > 0) {
-			_readRequestTimer.callOnce(0);
+		if (!ghostPassthrough) {
+			if (!_readRequestTimer.isActive()) {
+				_readRequestTimer.callOnce(fast ? 0 : kReadRequestTimeout);
+			} else if (fast && _readRequestTimer.remainingTime() > 0) {
+				_readRequestTimer.callOnce(0);
+			}
 		}
+	}
+	if (ghostPassthrough) {
+		_explicitReadTillId = tillId;
+		sendReadTillRequest();
 	}
 	Core::App().notifications().clearIncomingFromSublist(this);
 }
@@ -661,7 +674,10 @@ void SavedSublist::sendReadTillRequest() {
 	const auto api = &_parent->session().api();
 	api->request(base::take(_readRequestId)).cancel();
 
-	const auto tillId = computeInboxReadTillFull();
+	const auto explicitTill = base::take(_explicitReadTillId);
+	const auto tillId = explicitTill
+		? explicitTill
+		: computeInboxReadTillFull();
 	auto &ghost = _parent->session().wiredgramGhost();
 	const auto peerId = parentChat->id.value;
 	const auto sublistKey = WiredGram::GhostModePolicy::SublistKey(

@@ -38,6 +38,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/fields/input_field.h"
 #include "ui/dynamic_thumbnails.h"
 #include "ui/ui_utility.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 #include "styles/style_chat.h"
 
@@ -1046,7 +1047,9 @@ TextWithEntities SingleCustomEmoji(not_null<DocumentData*> document) {
 bool AllowEmojiWithoutPremium(
 		not_null<PeerData*> peer,
 		DocumentData *exactEmoji) {
-	if (peer->isSelf()) {
+	if (peer->isSelf()
+		|| WiredGram::ShouldUnlockLocalCustomEmojiPicker(
+			{ peer->session().isPremiumReal() })) {
 		return true;
 	} else if (!exactEmoji) {
 		return false;

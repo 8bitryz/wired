@@ -540,6 +540,8 @@ PRIVATE
     boxes/url_auth_box.h
     boxes/username_box.cpp
     boxes/username_box.h
+    boxes/wiredgram_icon_pack_box.cpp
+    boxes/wiredgram_icon_pack_box.h
     calls/broadcast/calls_broadcast_audio_part.cpp
     calls/broadcast/calls_broadcast_audio_part.h
     calls/broadcast/calls_broadcast_controller.cpp
@@ -1375,6 +1377,10 @@ PRIVATE
     history/view/history_view_pinned_bar.h
     history/view/history_view_pinned_section.cpp
     history/view/history_view_pinned_section.h
+    history/view/history_view_deleted_archive_section.cpp
+    history/view/history_view_deleted_archive_section.h
+    history/view/history_view_edit_history_section.cpp
+    history/view/history_view_edit_history_section.h
     history/view/history_view_pinned_tracker.cpp
     history/view/history_view_pinned_tracker.h
     history/view/history_view_quick_action.cpp
@@ -2280,6 +2286,8 @@ PRIVATE
     settings/sections/settings_wiredgram_appearance.h
     settings/sections/settings_wiredgram_general.cpp
     settings/sections/settings_wiredgram_general.h
+    settings/sections/settings_wiredgram_icon_packs.cpp
+    settings/sections/settings_wiredgram_icon_packs.h
     settings/sections/settings_wiredgram_privacy.cpp
     settings/sections/settings_wiredgram_privacy.h
     speech/speech_catalog.cpp
@@ -2970,6 +2978,16 @@ PRIVATE
     window/themes/window_themes_generate_name.h
     wiredgram/wiredgram_deleted_archive_bridge.cpp
     wiredgram/wiredgram_deleted_archive_bridge.h
+    wiredgram/wiredgram_edit_history_bridge.cpp
+    wiredgram/wiredgram_edit_history_bridge.h
+    wiredgram/wiredgram_expiring_media_bridge.cpp
+    wiredgram/wiredgram_expiring_media_bridge.h
+    wiredgram/wiredgram_hidden_participants_bridge.cpp
+    wiredgram/wiredgram_hidden_participants_bridge.h
+    wiredgram/wiredgram_icon_pack_preview.cpp
+    wiredgram/wiredgram_icon_pack_preview.h
+    wiredgram/wiredgram_icon_pack_runtime.cpp
+    wiredgram/wiredgram_icon_pack_runtime.h
     apiwrap.cpp
     apiwrap.h
     config.h
@@ -3041,6 +3059,7 @@ PRIVATE
     qrc/telegram/export_rich.qrc
     qrc/telegram/picker.qrc
     qrc/telegram/telegram.qrc
+    qrc/telegram/wiredgram_icon_packs.qrc
     qrc/telegram/sounds.qrc
     qrc/telegram/tgw.qrc
     winrc/Telegram.rc

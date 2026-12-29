@@ -29,6 +29,7 @@ constexpr auto kMaxPayloadStringBytes = int32(4 * 1024 * 1024);
 constexpr auto kMaxPayloadRawMtpBytes = int32(16 * 1024 * 1024);
 constexpr auto kMaxPayloadEntities = int32(16384);
 constexpr auto kDefaultKeepLocallyPageSize = 500;
+constexpr auto kSearchPageSize = 500;
 
 [[nodiscard]] ArchiveText MergeFormattedText(
 		const ArchiveText &primary,
@@ -245,6 +246,16 @@ QString DeletedMessageArchive::FadeDeletedMessagesKey() {
 
 QString DeletedMessageArchive::RetentionDaysKey() {
 	return u"retentionDays"_q;
+}
+
+int64 DeletedMessageArchive::RetentionCutoff(
+		int64 nowSeconds,
+		int retentionDays) {
+	if (retentionDays <= 0 || nowSeconds <= 0) {
+		return 0;
+	}
+	const auto span = int64(retentionDays) * kSecondsPerDay;
+	return (nowSeconds > span) ? (nowSeconds - span) : 0;
 }
 
 QByteArray DeletedMessageArchive::SerializeArchivedPayload(
@@ -550,6 +561,159 @@ QString DeletedMessageArchive::FormatServiceDeletedHint(
 		: (serviceText + suffix);
 }
 
+bool DeletedMessageArchive::MatchesSearchQuery(
+		const ArchivedDeletedMessage &message,
+		const QString &query) {
+	const auto needle = query.trimmed();
+	if (needle.isEmpty()) {
+		return true;
+	}
+	if (message.formattedText.text.contains(needle, Qt::CaseInsensitive)
+		|| message.meta.authorName.contains(needle, Qt::CaseInsensitive)
+		|| message.meta.mediaSummary.contains(needle, Qt::CaseInsensitive)) {
+		return true;
+	}
+	const auto fallback = BuildFallbackDisplayText(message);
+	return fallback.text.contains(needle, Qt::CaseInsensitive);
+}
+
+auto DeletedMessageArchive::FilterMessagesByQuery(
+		const std::vector<ArchivedDeletedMessage> &messages,
+		const QString &query)
+-> std::vector<ArchivedDeletedMessage> {
+	const auto needle = query.trimmed();
+	if (needle.isEmpty()) {
+		return messages;
+	}
+	auto result = std::vector<ArchivedDeletedMessage>();
+	result.reserve(messages.size());
+	for (const auto &message : messages) {
+		if (MatchesSearchQuery(message, needle)) {
+			result.push_back(message);
+		}
+	}
+	return result;
+}
+
+QString DeletedMessageArchive::FormatMessagesForCopy(
+		const std::vector<ArchivedDeletedMessage> &messages,
+		const Fn<QString(int64)> &formatTimestamp) {
+	if (messages.empty()) {
+		return QString();
+	}
+	auto blocks = QStringList();
+	blocks.reserve(qsizetype(messages.size()));
+	for (const auto &message : messages) {
+		const auto author = message.meta.authorName.trimmed();
+		const auto sentStr = (formatTimestamp && message.meta.sentAt > 0)
+			? formatTimestamp(message.meta.sentAt)
+			: QString();
+		const auto header = [&] {
+			if (!author.isEmpty() && !sentStr.isEmpty()) {
+				return u"%1 [%2]"_q.arg(author, sentStr);
+			}
+			if (!author.isEmpty()) {
+				return author;
+			}
+			if (!sentStr.isEmpty()) {
+				return u"[%1]"_q.arg(sentStr);
+			}
+			return QString();
+		}();
+
+		const auto body = [&] {
+			if (!message.formattedText.text.isEmpty()) {
+				const auto mediaLabel = !message.meta.mediaSummary.trimmed().isEmpty()
+					? message.meta.mediaSummary.trimmed()
+					: MediaKindLabel(message.meta.mediaKind);
+				return mediaLabel.isEmpty()
+					? message.formattedText.text
+					: u"[%1]\n%2"_q.arg(mediaLabel, message.formattedText.text);
+			}
+			return BuildFallbackDisplayText(message).text;
+		}();
+
+		if (messages.size() == 1 && header.isEmpty()) {
+			blocks.push_back(body);
+		} else if (!header.isEmpty() && !body.isEmpty()) {
+			blocks.push_back(u"%1:\n%2"_q.arg(header, body));
+		} else if (!body.isEmpty()) {
+			blocks.push_back(body);
+		} else if (!header.isEmpty()) {
+			blocks.push_back(header);
+		}
+	}
+	return blocks.join(u"\n\n"_q);
+}
+
+ArchiveText DeletedMessageArchive::FormatMessagesForForward(
+		const std::vector<ArchivedDeletedMessage> &messages,
+		int32 boldEntityType,
+		int32 blockquoteEntityType,
+		const Fn<QString(int64)> &formatTimestamp) {
+	auto combined = ArchiveText();
+	for (const auto &message : messages) {
+		const auto author = !message.meta.authorName.trimmed().isEmpty()
+			? message.meta.authorName.trimmed()
+			: u"Deleted message"_q;
+		const auto sentStr = (formatTimestamp && message.meta.sentAt > 0)
+			? formatTimestamp(message.meta.sentAt)
+			: QString();
+		const auto header = sentStr.isEmpty()
+			? author
+			: u"%1 (%2)"_q.arg(author, sentStr);
+
+		auto body = message.formattedText;
+		const auto mediaLabel = !message.meta.mediaSummary.trimmed().isEmpty()
+			? message.meta.mediaSummary.trimmed()
+			: MediaKindLabel(message.meta.mediaKind);
+		if (body.text.isEmpty()) {
+			body = BuildFallbackDisplayText(message);
+		} else if (!mediaLabel.isEmpty()) {
+			const auto prefix = u"[%1]\n"_q.arg(mediaLabel);
+			const auto shift = int32(prefix.size());
+			body.text.prepend(prefix);
+			for (auto &entity : body.entities) {
+				entity.offset += shift;
+			}
+		}
+
+		if (!combined.text.isEmpty()) {
+			combined.text += u"\n\n"_q;
+		}
+		const auto blockStart = int32(combined.text.size());
+		combined.text += header;
+		const auto headerLength = int32(header.size());
+		if (!body.text.isEmpty()) {
+			combined.text += u"\n"_q;
+			const auto bodyOffset = int32(combined.text.size());
+			combined.text += body.text;
+			for (auto entity : body.entities) {
+				if (entity.length <= 0 || entity.offset < 0) {
+					continue;
+				}
+				if (entity.type == blockquoteEntityType) {
+					continue;
+				}
+				entity.offset += bodyOffset;
+				combined.entities.push_back(std::move(entity));
+			}
+		}
+		const auto blockLength = int32(combined.text.size()) - blockStart;
+		combined.entities.push_back(ArchiveTextEntity{
+			.type = blockquoteEntityType,
+			.offset = blockStart,
+			.length = blockLength,
+		});
+		combined.entities.push_back(ArchiveTextEntity{
+			.type = boldEntityType,
+			.offset = blockStart,
+			.length = headerLength,
+		});
+	}
+	return combined;
+}
+
 DeletedMessageArchive::DeletedMessageArchive(
 	Settings &settings,
 	Settings::AccountId accountId,
@@ -693,6 +857,12 @@ int DeletedMessageArchive::retentionDays() const {
 	return _settingsState.current().retentionDays;
 }
 
+rpl::producer<int> DeletedMessageArchive::retentionDaysValue() const {
+	return _settingsState.value() | rpl::map([](const ArchiveSettings &s) {
+		return s.retentionDays;
+	}) | rpl::distinct_until_changed();
+}
+
 bool DeletedMessageArchive::setRetentionDays(int days) {
 	const auto clamped = std::max(0, days);
 	const auto changed = _settings.setInt(
@@ -701,6 +871,11 @@ bool DeletedMessageArchive::setRetentionDays(int days) {
 		clamped);
 	refreshFromSettings();
 	return changed;
+}
+
+auto DeletedMessageArchive::messagesChanged() const
+-> rpl::producer<std::pair<uint64, int64>> {
+	return _messagesChanged.events();
 }
 
 bool DeletedMessageArchive::shouldArchivePeer(ArchivePeerKind kind) const {
@@ -880,7 +1055,7 @@ DbStatus DeletedMessageArchive::archiveOnDeletion(
 	if (!_database || !_database->isOpen()) {
 		return { DbError::NotOpen, u"Archive database is not open"_q };
 	}
-	return _database->upsertArchivedMessage(ArchivedMessageRecord{
+	const auto status = _database->upsertArchivedMessage(ArchivedMessageRecord{
 		.peerId = archived.meta.peerId,
 		.topicId = archived.meta.topicId,
 		.msgId = archived.meta.msgId,
@@ -888,6 +1063,10 @@ DbStatus DeletedMessageArchive::archiveOnDeletion(
 		.archivedAt = archived.deletedAt,
 		.payload = SerializeArchivedPayload(archived),
 	});
+	if (status) {
+		_messagesChanged.fire({ peerId, msgId });
+	}
+	return status;
 }
 
 DbResult<ArchivedDeletedMessage> DeletedMessageArchive::findArchivedMessage(
@@ -959,6 +1138,93 @@ auto DeletedMessageArchive::listArchivedMessages(
 	return { {}, std::move(result) };
 }
 
+auto DeletedMessageArchive::searchArchivedMessages(
+		uint64 peerId,
+		const QString &query,
+		std::optional<int64> topicId,
+		int64 nowSeconds,
+		int maxResults,
+		bool ascending) const
+-> DbResult<std::vector<ArchivedDeletedMessage>> {
+	if (!peerId) {
+		return { { DbError::InvalidArgument, u"Invalid peerId"_q }, {} };
+	}
+	if (!_database || !_database->isOpen()) {
+		return { { DbError::NotOpen, u"Archive database is not open"_q }, {} };
+	}
+	if (maxResults <= 0) {
+		return { {}, {} };
+	}
+	const auto cutoff = RetentionCutoff(
+		nowSeconds,
+		_settingsState.current().retentionDays);
+	const auto needle = query.trimmed();
+
+	auto matches = std::vector<ArchivedDeletedMessage>();
+	auto cursor = std::optional<int64>();
+	while (true) {
+		auto pageQuery = ArchivedMessageQuery{
+			.peerId = peerId,
+			.topicId = topicId,
+			.beforeMsgId = cursor,
+			.limit = kSearchPageSize,
+			.ascending = false,
+		};
+		const auto page = _database->listArchivedMessages(pageQuery);
+		if (!page) {
+			return { page.status, {} };
+		}
+		if (page.value.empty()) {
+			break;
+		}
+		for (const auto &row : page.value) {
+			cursor = row.msgId;
+			if (cutoff > 0 && row.archivedAt < cutoff) {
+				continue;
+			}
+			auto parsed = DeserializeArchivedPayload(
+				row.payload,
+				row.peerId,
+				row.topicId,
+				row.msgId,
+				row.sentAt,
+				row.archivedAt);
+			if (!parsed) {
+				continue;
+			}
+			if (needle.isEmpty() || MatchesSearchQuery(*parsed, needle)) {
+				matches.push_back(std::move(*parsed));
+			}
+		}
+		if (int(page.value.size()) < kSearchPageSize) {
+			break;
+		}
+	}
+	if (int(matches.size()) > maxResults) {
+		matches.resize(size_t(maxResults));
+	}
+	if (ascending) {
+		std::reverse(matches.begin(), matches.end());
+	}
+	return { {}, std::move(matches) };
+}
+
+DbResult<int> DeletedMessageArchive::pruneExpired(int64 nowSeconds) {
+	const auto days = _settingsState.current().retentionDays;
+	if (days <= 0 || nowSeconds <= 0) {
+		return { {}, 0 };
+	}
+	if (!_database || !_database->isOpen()) {
+		return { { DbError::NotOpen, u"Archive database is not open"_q }, 0 };
+	}
+	const auto cutoff = RetentionCutoff(nowSeconds, days);
+	const auto evicted = _database->evictArchivedMessagesOlderThan(cutoff);
+	if (evicted && evicted.value > 0) {
+		_messagesChanged.fire({ 0, 0 });
+	}
+	return evicted;
+}
+
 DbStatus DeletedMessageArchive::permanentlyEraseMessage(
 		uint64 peerId,
 		int64 msgId) {
@@ -966,7 +1232,11 @@ DbStatus DeletedMessageArchive::permanentlyEraseMessage(
 	if (!_database || !_database->isOpen()) {
 		return {};
 	}
-	return _database->deleteArchivedMessage(peerId, msgId);
+	const auto status = _database->deleteArchivedMessage(peerId, msgId);
+	if (status) {
+		_messagesChanged.fire({ peerId, msgId });
+	}
+	return status;
 }
 
 DbStatus DeletedMessageArchive::deleteArchivedMessagesForPeer(uint64 peerId) {
@@ -974,7 +1244,23 @@ DbStatus DeletedMessageArchive::deleteArchivedMessagesForPeer(uint64 peerId) {
 	if (!_database || !_database->isOpen()) {
 		return {};
 	}
-	return _database->deleteArchivedMessagesForPeer(peerId);
+	const auto status = _database->deleteArchivedMessagesForPeer(peerId);
+	if (status) {
+		_messagesChanged.fire({ peerId, 0 });
+	}
+	return status;
+}
+
+DbStatus DeletedMessageArchive::deleteAllArchivedMessages() {
+	_buffer.clear();
+	if (!_database || !_database->isOpen()) {
+		return {};
+	}
+	const auto status = _database->deleteAllArchivedMessages();
+	if (status) {
+		_messagesChanged.fire({ 0, 0 });
+	}
+	return status;
 }
 
 DbResult<int64> DeletedMessageArchive::countArchivedMessages(

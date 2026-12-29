@@ -1,5 +1,10 @@
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+
 stages:
   - test
+  - release
 
 wiredgram-native-tests:
   stage: test
@@ -8,7 +13,7 @@ wiredgram-native-tests:
     GIT_SUBMODULE_STRATEGY: normal
     GIT_SUBMODULE_PATHS: >-
       Telegram/ThirdParty/GSL Telegram/lib_base Telegram/lib_crl
-      Telegram/lib_rpl Telegram/lib_ui
+      Telegram/lib_rpl Telegram/lib_ui Telegram/lib_lottie
     GIT_SUBMODULE_FORCE_HTTPS: "true"
     QT_QPA_PLATFORM: offscreen
   before_script:
@@ -16,7 +21,92 @@ wiredgram-native-tests:
     - apt-get install -y --no-install-recommends cmake ninja-build g++ qt6-base-dev qt6-svg-dev zlib1g-dev python3 librsvg2-bin libcairo2
   script:
     - python3 Telegram/build/wiredgram/generate_icons.py --check
+    - python3 Telegram/build/wiredgram/package_solar_icon_pack.py --check
     - python3 Telegram/build/wiredgram/test_branding_assets.py -v
     - cmake -S Telegram/SourceFiles/wiredgram/tests -B build-tests -G Ninja
     - cmake --build build-tests --target wiredgram_tests -j 2
     - ctest --test-dir build-tests --output-on-failure
+
+wiredgram-linux-debug:
+  stage: test
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci\/wiredgram-debug-/'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+      when: manual
+  image: docker:28-cli
+  services:
+    - name: docker:28-dind
+      command: ["--tls=false"]
+  variables:
+    TDESKTOP_BUILD_IMAGE: ghcr.io/telegramdesktop/tdesktop/centos_env@sha256:f5aed321d3f7ec48c778e4c8005c48aa8534ed5caf9fef42cd7f8b0a9fd99d27
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    GIT_SUBMODULE_STRATEGY: recursive
+    GIT_SUBMODULE_DEPTH: "1"
+    GIT_SUBMODULE_FORCE_HTTPS: "true"
+  timeout: 6h
+  cache:
+    key: wiredgram-linux-debug-$CI_COMMIT_REF_SLUG
+    paths:
+      - .ccache/
+    when: always
+  artifacts:
+    name: WiredGram-linux-debug-$CI_COMMIT_SHORT_SHA
+    paths:
+      - out/WiredGram.tar.xz
+    expire_in: 7 days
+    when: always
+  script:
+    - |
+      docker run --rm -u "$(id -u)" -v "$CI_PROJECT_DIR:/usr/src/tdesktop" \
+        -e CCACHE_DIR=/usr/src/tdesktop/.ccache -e CCACHE_MAXSIZE=2G \
+        -e CCACHE_SLOPPINESS=pch_defines,time_macros -e QT_QPA_PLATFORM=offscreen \
+        -e CMAKE_BUILD_PARALLEL_LEVEL=2 "$TDESKTOP_BUILD_IMAGE" env -u CCACHE_DISABLE bash -ec '
+          python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
+          Telegram/configure.sh -D CMAKE_CONFIGURATION_TYPES=Debug \
+            -D DESKTOP_APP_ENABLE_LTO=OFF -D CMAKE_BUILD_TYPE=Debug \
+            -D CMAKE_CXX_FLAGS_DEBUG=-O0 -D CMAKE_C_FLAGS_DEBUG=-O0 \
+            -D TDESKTOP_API_TEST=ON -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON
+          python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
+          cmake --build out --config Debug --target Telegram
+          test -x out/Debug/WiredGram
+          mkdir -p out/artifact
+          strip -o out/artifact/WiredGram out/Debug/WiredGram
+          test -x out/artifact/WiredGram
+          tar -cJf out/WiredGram.tar.xz -C out/artifact WiredGram
+          python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
+          cmake --build out --config Debug --target run_wiredgram_tests
+        '
+
+wiredgram-release:
+  stage: release
+  image:
+    name: curlimages/curl:8.12.1
+    entrypoint: [""]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
+  dependencies:
+    - wiredgram-linux-debug
+  script:
+    - |
+      set -eu
+      version=$(awk '$1 == "AppVersionStr" {print $2}' Telegram/build/version)
+      test -n "$version"
+      tag="v${version}-linux-debug.${CI_PIPELINE_IID}"
+      project="$CI_API_V4_URL/projects/$CI_PROJECT_ID"
+      archive="WiredGram-linux-x86_64.tar.xz"
+      url="$project/packages/generic/wiredgram/$tag/$archive"
+      test -s out/WiredGram.tar.xz
+      curl --fail-with-body --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+        --upload-file out/WiredGram.tar.xz "$url"
+      curl --fail-with-body --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+        --header "Content-Type: application/json" --data @- "$project/releases" <<EOF
+      {
+        "name": "WiredGram $version Linux Debug #$CI_PIPELINE_IID",
+        "tag_name": "$tag",
+        "ref": "$CI_COMMIT_SHA",
+        "description": "Linux x86_64 Debug build with Telegram test API credentials. Commit $CI_COMMIT_SHA.",
+        "assets": {"links": [{"name": "$archive", "url": "$url", "link_type": "package"}]}
+      }
+      EOF

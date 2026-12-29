@@ -98,6 +98,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "media/stories/media_stories_post.h"
 #include "menu/menu_check_item.h"
+#include "menu/menu_checked_action.h"
 #include "menu/menu_mark_as_read.h"
 #include "menu/menu_mute.h"
 #include "menu/menu_ttl_validator.h"
@@ -131,6 +132,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_peer_menu_contact.h"
 #include "window/window_separate_id.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_archive_manager.h"
+#include "wiredgram/wiredgram_deleted_archive_bridge.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_boxes.h"
 #include "styles/style_chat.h"
@@ -312,6 +316,8 @@ private:
 	void addHidePromotion();
 	void addTogglePin();
 	void addToggleMuteSubmenu(bool addSeparator);
+	void addWiredGramPrivacySubmenu();
+	void addWiredGramArchiveActions();
 	void addSupportInfo();
 	void addInfo();
 	void addPostStory();
@@ -606,6 +612,123 @@ void Filler::addToggleMuteSubmenu(bool addSeparator) {
 	PeerMenuAddMuteSubmenuAction(_controller, _thread, _addAction);
 	if (addSeparator) {
 		_addAction(PeerMenuCallback::Args{ .isSeparator = true });
+	}
+}
+
+void Filler::addWiredGramPrivacySubmenu() {
+	if (!_peer
+		|| _peer->isSelf()
+		|| _peer->isRepliesChat()
+		|| _peer->isVerifyCodes()) {
+		return;
+	}
+	const auto peer = _peer;
+	const auto session = &peer->session();
+	const auto peerId = peer->id.value;
+	_addAction(PeerMenuCallback::Args{
+		.text = tr::lng_context_wiredgram_privacy(tr::now),
+		.handler = nullptr,
+		.icon = &st::menuIconStealth,
+		.fillSubmenu = [=](not_null<Ui::PopupMenu*> menu) {
+			using Rule = WiredGram::ChatPrivacyRule;
+			const auto overrides = session->wiredgramGhost()
+				.chatPrivacyOverrides(peerId);
+			const auto addReadRule = [&](Rule rule, const QString &label) {
+				Menu::AddCheckedAction(
+					menu->menu(),
+					label,
+					[=] {
+						session->wiredgramGhost().setChatReadRule(
+							peerId,
+							rule,
+							base::unixtime::now());
+					},
+					&st::menuIconMarkRead,
+					overrides.read == rule);
+			};
+			const auto addTypingRule = [&](Rule rule, const QString &label) {
+				Menu::AddCheckedAction(
+					menu->menu(),
+					label,
+					[=] {
+						session->wiredgramGhost().setChatTypingRule(
+							peerId,
+							rule,
+							base::unixtime::now());
+					},
+					&st::menuIconEdit,
+					overrides.typing == rule);
+			};
+			addReadRule(
+				Rule::Default,
+				tr::lng_context_wiredgram_privacy_read_default(tr::now));
+			addReadRule(
+				Rule::AlwaysHide,
+				tr::lng_context_wiredgram_privacy_read_hide(tr::now));
+			addReadRule(
+				Rule::AlwaysSend,
+				tr::lng_context_wiredgram_privacy_read_send(tr::now));
+			menu->addSeparator();
+			addTypingRule(
+				Rule::Default,
+				tr::lng_context_wiredgram_privacy_typing_default(tr::now));
+			addTypingRule(
+				Rule::AlwaysHide,
+				tr::lng_context_wiredgram_privacy_typing_hide(tr::now));
+			addTypingRule(
+				Rule::AlwaysSend,
+				tr::lng_context_wiredgram_privacy_typing_send(tr::now));
+		},
+	});
+}
+
+void Filler::addWiredGramArchiveActions() {
+	if (!_peer
+		|| _peer->isRepliesChat()
+		|| _peer->isVerifyCodes()) {
+		return;
+	}
+	const auto peer = _peer;
+	const auto controller = _controller;
+	const auto topicRootId = _topic ? _topic->rootId() : MsgId(0);
+	const auto &manager = peer->session().wiredgramArchiveManager();
+	if (manager.shouldShowViewDeleted(peer->id.value, peer->isBroadcast())) {
+		_addAction(
+			tr::lng_context_wiredgram_view_deleted(tr::now),
+			[=] {
+				WiredGram::OpenViewDeletedViewer(
+					controller,
+					peer,
+					topicRootId);
+			},
+			&st::menuIconArchive);
+	}
+	if (manager.hasArchiveForPeer(peer->id.value)) {
+		_addAction(PeerMenuCallback::Args{
+			.text = tr::lng_context_wiredgram_clear_chat_archive(tr::now),
+			.handler = [=] {
+				controller->show(Ui::MakeConfirmBox({
+					.text = tr::lng_wiredgram_clear_chat_archive_sure(
+						tr::now,
+						lt_chat,
+						peer->name()),
+					.confirmed = [=](Fn<void()> close) {
+						const auto cleared = WiredGram::ClearChatArchive(
+							&peer->session(),
+							peer);
+						controller->showToast(cleared
+							? tr::lng_wiredgram_clear_chat_archive_done(tr::now)
+							: tr::lng_wiredgram_archive_clear_failed(tr::now));
+						close();
+					},
+					.confirmText = tr::lng_box_delete(),
+					.confirmStyle = &st::attentionBoxButton,
+					.title = tr::lng_wiredgram_clear_chat_archive_title(),
+				}));
+			},
+			.icon = &st::menuIconDeleteAttention,
+			.isAttention = true,
+		});
 	}
 }
 
@@ -1919,6 +2042,7 @@ void Filler::fillChatsListActions() {
 	addBoostChat();
 	addVideoChat();
 	addExportChat();
+	addWiredGramArchiveActions();
 	_addAction(PeerMenuCallback::Args{ .isSeparator = true });
 	addReport();
 	if (_peer->asChannel()->amIn()) {
@@ -1967,6 +2091,8 @@ void Filler::fillContextMenuActions(Fn<void()> selectChat) {
 		addInfo();
 	}
 	addToggleMuteSubmenu(false);
+	addWiredGramPrivacySubmenu();
+	addWiredGramArchiveActions();
 	addToggleUnreadMark();
 	addToggleTopicClosed();
 	addToggleFolder();
@@ -2005,6 +2131,8 @@ void Filler::fillSearchResultMenuActions() {
 
 void Filler::fillHistoryActions() {
 	addToggleMuteSubmenu(true);
+	addWiredGramPrivacySubmenu();
+	addWiredGramArchiveActions();
 	addCreateTopic();
 	addInfo();
 	addViewAsTopics();
@@ -2051,6 +2179,8 @@ void Filler::fillProfileActions() {
 	addDirectMessages();
 	addExportChat();
 	addToggleNoForwards();
+	addWiredGramPrivacySubmenu();
+	addWiredGramArchiveActions();
 	addToggleFolder();
 	addBlockUser();
 	addBanFromChannel();
@@ -2070,6 +2200,7 @@ void Filler::fillRepliesActions() {
 	addCreateTodoList();
 	if (_topic) {
 		addExportChat();
+		addWiredGramArchiveActions();
 	}
 	addToggleTopicClosed();
 	addDeleteTopic();
@@ -4013,11 +4144,25 @@ base::weak_qptr<Ui::BoxContent> ShowSendNowMessagesBox(
 		auto ids = QVector<MTPint>();
 		auto sorted = session->data().idsToItems(list);
 		ranges::sort(sorted, ranges::less(), &HistoryItem::date);
+		auto topicRootId = MsgId(0);
+		auto monoforumPeerId = PeerId(0);
 		for (const auto &item : sorted) {
 			if (item->allowsSendNow()) {
+				if (!topicRootId) {
+					topicRootId = item->topicRootId();
+				}
+				if (!monoforumPeerId) {
+					monoforumPeerId = item->sublistPeerId();
+				}
 				ids.push_back(
 					MTP_int(session->scheduledMessages().lookupId(item)));
 			}
+		}
+		if (!ids.isEmpty()) {
+			session->data().histories().readInboxOnGhostAction(
+				history,
+				topicRootId,
+				monoforumPeerId);
 		}
 		session->api().request(MTPmessages_SendScheduledMessages(
 			history->peer->input(),

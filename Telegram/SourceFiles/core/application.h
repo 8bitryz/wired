@@ -113,6 +113,10 @@ namespace Speech {
 class Catalog;
 } // namespace Speech
 
+namespace WiredGram::IconPacks {
+class IconPackManager;
+} // namespace WiredGram::IconPacks
+
 namespace WiredGram::MaterialYou {
 class AppearanceService;
 class MaterialYouController;
@@ -243,6 +247,7 @@ public:
 	[[nodiscard]] auto materialYou() const
 	-> WiredGram::MaterialYou::MaterialYouController &;
 	[[nodiscard]] bool materialYouEnabled() const;
+	[[nodiscard]] WiredGram::IconPacks::IconPackManager &iconPacks() const;
 
 	[[nodiscard]] bool canReadDefaultDownloadPath() const;
 	[[nodiscard]] bool canSaveFileWithoutAskingForPath() const;
@@ -404,6 +409,9 @@ private:
 	void startShortcuts();
 	void startDomain();
 	void startSystemDarkModeViewer();
+	void ensureWiredGramSettingsLoaded() const;
+	void ensureIconPacks() const;
+	void startIconPacks();
 	void ensureMaterialYou() const;
 	void startMaterialYou();
 	void syncMaterialYouQtPalette();

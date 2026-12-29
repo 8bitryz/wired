@@ -30,14 +30,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_folder_archive.h"
 #include "ui/image/image_location_factory.h"
 #include "ui/toast/toast.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 #include <QtCore/QFileInfo>
 
 namespace Storage {
 namespace {
 
-// max 1mb uploaded at the same time in each session
-constexpr auto kMaxUploadPerSession = 1024 * 1024;
+[[nodiscard]] int UploadWindow(const Main::Session &session) {
+	return WiredGram::TransferWindowLimit(
+		1024 * 1024,
+		{ session.isPremiumReal() });
+}
 
 constexpr auto kDocumentMaxPartsCountDefault = 4000;
 
@@ -790,7 +794,7 @@ auto Uploader::sendDocPart(not_null<Entry*> entry, uchar dcIndex)
 	const auto itemId = entry->itemId;
 	const auto alreadySent = _sentPerDcIndex[dcIndex];
 	const auto willProbablyBeSent = entry->docPartSize;
-	if (alreadySent + willProbablyBeSent > kMaxUploadPerSession) {
+	if (alreadySent + willProbablyBeSent > UploadWindow(session())) {
 		return SendResult::DcIndexFull;
 	}
 
@@ -834,7 +838,7 @@ auto Uploader::sendSlicedPart(not_null<Entry*> entry, uchar dcIndex)
 	const auto itemId = entry->itemId;
 	const auto alreadySent = _sentPerDcIndex[dcIndex];
 	const auto willBeSent = entry->parts->at(entry->partsSent).size();
-	if (alreadySent + willBeSent >= kMaxUploadPerSession) {
+	if (alreadySent + willBeSent >= UploadWindow(session())) {
 		return SendResult::DcIndexFull;
 	}
 

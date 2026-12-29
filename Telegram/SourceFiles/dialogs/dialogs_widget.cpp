@@ -99,6 +99,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_main_menu.h"
 #include "window/window_session_controller.h"
 #include "window/window_slide_animation.h"
+#include "settings/sections/settings_wiredgram_privacy.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
@@ -250,6 +252,9 @@ Widget::Widget(
 , _lockUnlock(
 	_searchControls,
 	object_ptr<Ui::IconButton>(this, st::dialogsLock))
+, _ghostIndicator(
+	_searchControls,
+	object_ptr<Ui::IconButton>(this, st::dialogsLock))
 , _addStory(
 	_searchControls,
 	object_ptr<Ui::IconButton>(this, st::dialogsAddStory))
@@ -321,6 +326,7 @@ Widget::Widget(
 	}
 	_scrollToTop->raise();
 	_lockUnlock->toggle(false, anim::type::instant);
+	_ghostIndicator->toggle(false, anim::type::instant);
 	_addStory->toggle(false, anim::type::instant);
 
 	_inner->updated(
@@ -563,6 +569,36 @@ Widget::Widget(
 		lockUnlock,
 		&st::popupMenuWithIcons,
 		std::move(fillPasscodeMenu));
+
+	const auto ghostIndicator = _ghostIndicator->entity();
+	ghostIndicator->setIconOverride(&st::menuIconStealth, &st::menuIconStealth);
+	ghostIndicator->setAccessibleName(
+		tr::lng_wiredgram_ghost_indicator_tooltip(tr::now));
+	Ui::InstallTooltip(ghostIndicator, [] {
+		return tr::lng_wiredgram_ghost_indicator_tooltip(tr::now);
+	});
+	ghostIndicator->setClickedCallback([=] {
+		session().wiredgramGhost().setMasterEnabled(false);
+	});
+	Ui::SetupButtonContextMenu(
+		ghostIndicator,
+		&st::popupMenuWithIcons,
+		[=](not_null<Ui::PopupMenu*> menu) {
+			menu->addAction(
+				tr::lng_tray_wiredgram_ghost_disable(tr::now),
+				[=] { session().wiredgramGhost().setMasterEnabled(false); },
+				&st::menuIconStealth);
+			menu->addAction(
+				tr::lng_settings_wiredgram_ghost_mode(tr::now),
+				[=] {
+					controller->showSettings(Settings::WiredGramPrivacyId());
+				},
+				&st::menuIconSettings);
+		});
+	session().wiredgramGhost().headerIndicatorVisibleValue(
+	) | rpl::on_next([=] {
+		updateTopBarActionsVisibility(anim::type::instant);
+	}, lifetime());
 
 	setupMainMenuToggle();
 	setupShortcuts();
@@ -1991,7 +2027,16 @@ void Widget::updateTopBarActionsPosition() {
 	const auto lockLeft = lockRight - _lockUnlock->width();
 	_lockUnlock->move(lockLeft, st::dialogsFilterPadding.y());
 
-	const auto storyRight = session().domain().local().hasLocalPasscode()
+	const auto hasPasscode = session().domain().local().hasLocalPasscode();
+	const auto ghostRight = hasPasscode ? lockLeft : lockRight;
+	const auto ghostLeft = ghostRight - _ghostIndicator->width();
+	_ghostIndicator->move(ghostLeft, st::dialogsFilterPadding.y());
+
+	const auto showGhost = session().wiredgramGhost()
+		.shouldShowHeaderIndicator();
+	const auto storyRight = showGhost
+		? ghostLeft
+		: hasPasscode
 		? lockLeft
 		: searchRight;
 	_addStory->move(
@@ -4663,11 +4708,21 @@ void Widget::updateTopBarActionsVisibility(anim::type animated) {
 		&& !hasStories
 		&& !_widthAnimationCache.isNull();
 
+	const auto ghostHiddenInstant = hiddenInstant
+		|| !session().wiredgramGhost().shouldShowHeaderIndicator()
+		|| (hasStories
+			&& _scroll->position().overscroll
+				< -st::dialogsFilterSkip);
 	_lockUnlock->toggle(
 		!lockHiddenInstant
 			&& !hiddenAnimated
 			&& !lockWaitsForSuggestions,
 		lockHiddenInstant ? anim::type::instant : animated);
+	_ghostIndicator->toggle(
+		!ghostHiddenInstant
+			&& !hiddenAnimated
+			&& !lockWaitsForSuggestions,
+		ghostHiddenInstant ? anim::type::instant : animated);
 	_addStory->toggle(
 		!storyHiddenInstant && !hiddenAnimated,
 		storyHiddenInstant ? anim::type::instant : animated);

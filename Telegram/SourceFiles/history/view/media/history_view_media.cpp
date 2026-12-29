@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/item_text_options.h"
 #include "ui/painter.h"
 #include "ui/power_saving.h"
+#include "wiredgram/wiredgram_expiring_media_bridge.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
@@ -539,6 +540,7 @@ void Media::createSpoilerLink(not_null<MediaSpoiler*> spoiler) {
 		const auto view = media->parent();
 		const auto item = view->data();
 		if (item->isTtlCoveredMedia()) {
+			WiredGram::EnsurePreservedExpiringMediaLoaded(item);
 			if (const auto photo = media->getPhoto()) {
 				view->delegate()->elementOpenPhoto(photo, item->fullId());
 			} else if (const auto document = media->getDocument()) {

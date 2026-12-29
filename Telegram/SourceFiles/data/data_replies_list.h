@@ -129,6 +129,7 @@ private:
 
 	base::Timer _readRequestTimer;
 	mtpRequestId _readRequestId = 0;
+	MsgId _explicitReadTillId = 0;
 
 	mtpRequestId _reloadUnreadCountRequestId = 0;
 

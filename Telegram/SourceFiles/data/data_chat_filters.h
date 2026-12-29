@@ -227,7 +227,11 @@ private:
 
 	void load(bool force);
 	void received(const QVector<MTPDialogFilter> &list);
-	bool applyOrder(const QVector<MTPint> &order);
+	bool applyOrder(const QVector<MTPint> &order, bool notify = true);
+	bool applySavedLocalOrder(bool notify);
+	void refreshTagsEnabled();
+	void refreshLocalFolderUnlocks();
+	[[nodiscard]] ChatFilter resolveLocalTagColor(ChatFilter filter);
 	bool applyChange(ChatFilter &filter, ChatFilter &&updated);
 	void applyInsert(ChatFilter filter, int position);
 	void applyRemove(int position);
@@ -255,6 +259,8 @@ private:
 	crl::time _suggestedLastReceived = 0;
 
 	rpl::variable<bool> _tagsEnabled = false;
+	bool _serverTagsEnabled = false;
+	base::flat_map<FilterId, std::optional<uint8>> _serverColorIndices;
 
 	std::deque<FilterId> _exceptionsToLoad;
 	mtpRequestId _exceptionsLoadRequestId = 0;
@@ -266,6 +272,7 @@ private:
 	base::flat_map<FilterId, MoreChatsData> _moreChatsData;
 	rpl::event_stream<FilterId> _moreChatsUpdated;
 	base::Timer _moreChatsTimer;
+	rpl::lifetime _lifetime;
 
 };
 

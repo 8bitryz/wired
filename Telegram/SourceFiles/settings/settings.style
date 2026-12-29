@@ -830,3 +830,17 @@ logoutIconClearCache: icon {{ "logout/clear_cache-24x24", menuIconColor }};
 logoutIconContactSupport: icon {{ "logout/contact_support-24x24", menuIconColor }};
 
 settingsToastStarIcon: icon {{ "toast/star", toastFg }};
+
+wiredgramPackRowVerticalPad: 10px;
+wiredgramPackGripRightGap: 14px;
+wiredgramPackSubtitleGap: 2px;
+wiredgramPackPreviewTopGap: 6px;
+wiredgramPackPreviewChipSize: 24px;
+wiredgramPackPreviewChipGap: 6px;
+wiredgramPackPreviewChipRadius: 6px;
+wiredgramPackBadgeGap: 6px;
+wiredgramPackBadgePadX: 6px;
+wiredgramPackBadgePadY: 1px;
+wiredgramPackToggleExtraHit: 12px;
+wiredgramPackControlsGap: 4px;
+wiredgramPackRowPreviewIcon: 18px;

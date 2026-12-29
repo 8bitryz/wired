@@ -9,13 +9,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "data/stickers/data_custom_emoji.h"
 #include "data/stickers/data_stickers_set.h"
+#include "data/data_channel.h"
 #include "data/data_document.h"
+#include "data/data_peer.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "main/main_session.h"
 #include "ui/basic_click_handlers.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 namespace Api {
 namespace {
@@ -27,13 +30,46 @@ using namespace TextUtilities;
 	return Data::SerializeCustomEmojiId(data.vdocument_id().v);
 }
 
+[[nodiscard]] WiredGram::CustomEmojiPeerContext CustomEmojiPeerContextFor(
+		not_null<PeerData*> peer,
+		DocumentId documentId) {
+	auto allowedMegagroupSet = false;
+	if (const auto channel = peer->asMegagroup()) {
+		if (const auto setId = channel->mgInfo->emojiSet.id) {
+			const auto document = peer->owner().document(documentId);
+			if (const auto sticker = document->sticker()) {
+				allowedMegagroupSet = (sticker->set.id == setId);
+			}
+		}
+	}
+	return {
+		.isSavedMessages = peer->isSelf(),
+		.isAllowedMegagroupSet = allowedMegagroupSet,
+	};
+}
+
 [[nodiscard]] std::optional<MTPMessageEntity> CustomEmojiEntity(
+		Main::Session *session,
+		PeerData *peer,
 		MTPint offset,
 		MTPint length,
 		const QString &data) {
 	const auto parsed = Data::ParseCustomEmojiData(data);
 	if (!parsed) {
 		return {};
+	}
+	if (session
+		&& peer
+		&& WiredGram::ShouldEncodeOutgoingCustomEmojiAsLink(
+			{ session->isPremiumReal() },
+			CustomEmojiPeerContextFor(peer, parsed))) {
+		const auto url = WiredGram::EncodeCustomEmojiUrl(parsed);
+		if (!url.isEmpty()) {
+			return MTP_messageEntityTextUrl(
+				offset,
+				length,
+				MTP_string(url));
+		}
 	}
 	return MTP_messageEntityCustomEmoji(
 		offset,
@@ -145,6 +181,19 @@ EntitiesInText EntitiesFromMTP(
 			const auto url = qs(d.vurl());
 			if (IsInternalUrl(url)) {
 				return;
+			}
+			if (session
+				&& WiredGram::ShouldReconstructLocalCustomEmojiLinks(
+					{ session->isPremiumReal() })) {
+				if (const auto id = WiredGram::ParseCustomEmojiUrl(url)) {
+					result.push_back({
+						EntityType::CustomEmoji,
+						d.voffset().v,
+						d.vlength().v,
+						Data::SerializeCustomEmojiId(*id),
+					});
+					return;
+				}
 			}
 			result.push_back({
 				EntityType::CustomUrl,
@@ -290,7 +339,8 @@ EntitiesInText EntitiesFromMTP(
 MTPVector<MTPMessageEntity> EntitiesToMTP(
 		Main::Session *session,
 		const EntitiesInText &entities,
-		ConvertOption option) {
+		ConvertOption option,
+		PeerData *peer) {
 	auto v = QVector<MTPMessageEntity>();
 	v.reserve(entities.size());
 	for (const auto &entity : entities) {
@@ -403,6 +453,8 @@ MTPVector<MTPMessageEntity> EntitiesToMTP(
 		} break;
 		case EntityType::CustomEmoji: {
 			const auto valid = CustomEmojiEntity(
+				session,
+				peer,
 				offset,
 				length,
 				entity.data());

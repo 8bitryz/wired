@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document_resolver.h"
 
 #include "base/platform/base_platform_info.h"
+#include "boxes/wiredgram_icon_pack_box.h"
 #include "chat_helpers/compose/compose_show.h"
 #include "chat_helpers/ttl_media_layer_widget.h"
 #include "core/application.h"
@@ -30,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/checkbox.h"
 #include "ui/wrap/slide_wrap.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_icon_pack_preview.h"
 
 #include "styles/style_calls.h" // groupCallBoxLabel
 #include "styles/style_layers.h"
@@ -281,6 +283,57 @@ void ResolveDocument(
 
 	const auto media = document->createMediaView();
 	const auto &location = document->location(true);
+	const auto localPath = (!location.isEmpty()
+		&& !location.inMediaCache()
+		&& location.check())
+		? location.name()
+		: QString();
+	const auto iconPackAction = WiredGram::IconPacks::DecideChatDocumentAction(
+		document->filename(),
+		localPath,
+		!media->bytes().isEmpty(),
+		(document->status == FileReady
+			|| document->status == FileDownloadFailed));
+	if (iconPackAction
+		== WiredGram::IconPacks::ChatDocumentAction::OpenInstallDialog) {
+		if (show) {
+			show->activate();
+		}
+		if (!localPath.isEmpty()) {
+			if (!location.accessEnable()) {
+				WiredGram::IconPacks::ShowIconPackErrorBox(
+					show,
+					WiredGram::IconPacks::IconPackErrorCode::IoError);
+			} else {
+				const auto guard = gsl::finally(
+					[location = Core::FileLocation(location)] {
+						location.accessDisable();
+					});
+				WiredGram::IconPacks::OpenIconPackFromFile(
+					show,
+					controller,
+					localPath);
+			}
+		} else {
+			WiredGram::IconPacks::OpenIconPackFromBytes(
+				show,
+				controller,
+				media->bytes());
+		}
+		if (opened) {
+			opened();
+		}
+		return;
+	} else if (iconPackAction
+		== WiredGram::IconPacks::ChatDocumentAction::StockDownload) {
+		DocumentSaveClickHandler::Save(
+			item ? item->fullId() : Data::FileOrigin(),
+			document);
+		return;
+	} else if (iconPackAction
+		== WiredGram::IconPacks::ChatDocumentAction::Ignore) {
+		return;
+	}
 	if (document->isTheme() && media->loaded(true)) {
 		showDocument();
 		location.accessDisable();

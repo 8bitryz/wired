@@ -45,6 +45,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/vertical_list.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 #include "styles/style_boxes.h"
 #include "styles/style_chat_helpers.h"
@@ -698,8 +699,19 @@ not_null<Ui::VerticalLayout*> SetupFoldersList(
 					updated = row.filter;
 				}
 			}
+			const auto stripColor = !removed
+				&& WiredGram::ShouldStripServerFilterColor(
+					{ session->isPremiumReal() });
+			if (stripColor) {
+				WiredGram::SetLocalFolderTagColor(
+					session->userId().bare,
+					newId,
+					row.filter.colorIndex());
+			}
 			const auto tl = removed
 				? MTPDialogFilter()
+				: stripColor
+				? row.filter.withColorIndex(std::nullopt).tl(newId)
 				: row.filter.tl(newId);
 			const auto removeChatlistWithChats = removed
 				&& row.filter.chatlist()
@@ -1005,7 +1017,9 @@ void BuildFoldersListSection(
 }
 
 void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
-	if (!builder.session()->premiumPossible()) {
+	if (!builder.session()->premiumPossible()
+		&& !WiredGram::CanUseLocalFolderTags(
+			{ builder.session()->isPremiumReal() })) {
 		return;
 	}
 
@@ -1024,7 +1038,13 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 			Fn<void()> sendCallback;
 		};
 
-		auto premium = Data::AmPremiumValue(session);
+		auto canUseTags = rpl::combine(
+			Data::AmPremiumValue(session),
+			WiredGram::LocalFolderUnlocksEnabledValue()
+		) | rpl::map([=](bool, bool) {
+			return WiredGram::CanUseLocalFolderTags(
+				{ session->isPremiumReal() });
+		});
 		const auto tagsButton = content->add(
 			object_ptr<Ui::SettingsButton>(
 				content,
@@ -1037,10 +1057,10 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 		tagsButton->toggleOn(rpl::merge(
 			rpl::combine(
 				session->data().chatsFilters().tagsEnabledValue(),
-				rpl::duplicate(premium),
+				rpl::duplicate(canUseTags),
 				rpl::mappers::_1 && rpl::mappers::_2),
 			tagsState->tagsTurnOff.events()));
-		rpl::duplicate(premium) | rpl::on_next([=](bool value) {
+		rpl::duplicate(canUseTags) | rpl::on_next([=](bool value) {
 			tagsButton->setToggleLocked(!value);
 		}, tagsButton->lifetime());
 
@@ -1055,23 +1075,30 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 
 		tagsButton->toggledValue(
 		) | rpl::filter([=](bool checked) {
-			const auto premium = session->premium();
-			if (checked && !premium) {
+			const auto allowed = WiredGram::CanUseLocalFolderTags(
+				{ session->isPremiumReal() });
+			if (checked && !allowed) {
 				ShowPremiumPreviewToBuy(controller, PremiumFeature::FilterTags);
 				tagsState->tagsTurnOff.fire(false);
 			}
-			if (!premium) {
+			if (!allowed) {
 				state->tagsButtonEnabled.fire(false);
 			} else {
 				state->tagsButtonEnabled.fire_copy(checked);
 			}
-			const auto proceed = premium
+			const auto proceed = allowed
 				&& (checked != session->data().chatsFilters().tagsEnabled());
 			if (!proceed) {
 				tagsState->requestTimer.cancel();
 			}
 			return proceed;
 		}) | rpl::on_next([=](bool v) {
+			if (!WiredGram::ShouldDispatchFolderTagsRpc(
+					{ session->isPremiumReal() })) {
+				tagsState->requestTimer.cancel();
+				send(v);
+				return;
+			}
 			tagsState->sendCallback = [=] { send(v); };
 			tagsState->requestTimer.cancel();
 			tagsState->requestTimer.setCallback([=] { send(v); });
@@ -1098,11 +1125,17 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 	builder.addSkip();
 
 	builder.add([=](const WidgetContext &ctx) {
-		auto premium = Data::AmPremiumValue(session);
+		auto canUseTags = rpl::combine(
+			Data::AmPremiumValue(session),
+			WiredGram::LocalFolderUnlocksEnabledValue()
+		) | rpl::map([=](bool, bool) {
+			return WiredGram::CanUseLocalFolderTags(
+				{ session->isPremiumReal() });
+		});
 		const auto about = Ui::AddDividerText(
 			ctx.container,
 			rpl::conditional(
-				rpl::duplicate(premium),
+				std::move(canUseTags),
 				tr::lng_filters_enable_tags_about(tr::rich),
 				tr::lng_filters_enable_tags_about_premium(
 					lt_link,

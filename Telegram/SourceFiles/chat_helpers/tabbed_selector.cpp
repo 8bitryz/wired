@@ -37,6 +37,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_local_premium.h"
 
 #include "styles/style_chat_helpers.h"
 
@@ -484,6 +485,14 @@ TabbedSelector::TabbedSelector(
 	_bottomShadow->raise();
 	if (_tabsSlider) {
 		_tabsSlider->raise();
+	}
+
+	if (hasEmojiTab()) {
+		WiredGram::LocalCustomEmojiEnabledValue(
+		) | rpl::skip(1) | rpl::on_next([=] {
+			setAllowEmojiWithoutPremium(
+				_currentPeer && Data::AllowEmojiWithoutPremium(_currentPeer));
+		}, lifetime());
 	}
 
 	if (hasStickersTab()

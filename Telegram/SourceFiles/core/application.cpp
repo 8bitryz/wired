@@ -81,9 +81,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/system_media_controls_manager.h"
 #include "window/notifications_manager.h"
 #include "window/themes/window_theme.h"
+#include "wiredgram/wiredgram_icon_pack_runtime.h"
 #include "wiredgram/wiredgram_material_you_controller.h"
 #include "wiredgram/wiredgram_os_appearance.h"
 #include "wiredgram/wiredgram_settings.h"
+#include "wiredgram/wiredgram_wallpaper_seed.h"
 #include "ui/widgets/tooltip.h"
 #include "ui/gl/gl_detection.h"
 #include "ui/text/text.h"
@@ -215,6 +217,7 @@ struct Application::Private {
 	Settings settings;
 	Stickers::EmojiImages emojiImages;
 	std::unique_ptr<ProxyRotationManager> proxyRotation;
+	std::unique_ptr<WiredGram::IconPacks::IconPackRuntime> iconPackRuntime;
 	std::unique_ptr<WiredGram::MaterialYou::AppearanceService> materialYouAppearance;
 	std::unique_ptr<WiredGram::MaterialYou::MaterialYouController> materialYouController;
 	rpl::lifetime materialYouLifetime;
@@ -330,6 +333,9 @@ Application::~Application() {
 	_private->materialYouLifetime.destroy();
 	_private->materialYouController = nullptr;
 	_private->materialYouAppearance = nullptr;
+	if (_private->iconPackRuntime) {
+		_private->iconPackRuntime->stop();
+	}
 
 	_windowStack.clear();
 	setLastActiveWindow(nullptr);
@@ -364,6 +370,7 @@ Application::~Application() {
 
 	Window::Theme::Uninitialize();
 
+	_private->iconPackRuntime = nullptr;
 	_mediaControlsManager = nullptr;
 
 	Media::Player::finish(_audio.get());
@@ -409,6 +416,7 @@ void Application::run() {
 	_translator = std::make_unique<Lang::Translator>();
 	QCoreApplication::instance()->installTranslator(_translator.get());
 
+	startIconPacks();
 	style::StartManager(cScale());
 	Ui::Accessible::Init();
 	Ui::InitTextOptions();
@@ -630,9 +638,39 @@ void Application::startDomain() {
 	}
 }
 
+void Application::ensureWiredGramSettingsLoaded() const {
+	auto &wiredgramSettings = WiredGram::Settings::Global();
+	const auto targetPath = WiredGram::Settings::DefaultPath(cWorkingDir());
+	if (wiredgramSettings.path() != targetPath
+		|| wiredgramSettings.lastLoadResult().status
+			== WiredGram::Settings::LoadStatus::NotLoaded) {
+		wiredgramSettings.loadFrom(targetPath);
+	}
+}
+
+void Application::ensureIconPacks() const {
+	if (!_private->iconPackRuntime) {
+		ensureWiredGramSettingsLoaded();
+		_private->iconPackRuntime
+			= std::make_unique<WiredGram::IconPacks::IconPackRuntime>(
+				WiredGram::Settings::Global(),
+				WiredGram::IconPacks::IconPackManager::DefaultStorageDir(
+					cWorkingDir()));
+	}
+}
+
+WiredGram::IconPacks::IconPackManager &Application::iconPacks() const {
+	ensureIconPacks();
+	return _private->iconPackRuntime->manager();
+}
+
+void Application::startIconPacks() {
+	ensureIconPacks();
+	_private->iconPackRuntime->start();
+}
+
 void Application::startSettingsAndBackground() {
-	WiredGram::Settings::Global().loadFrom(
-		WiredGram::Settings::DefaultPath(cWorkingDir()));
+	ensureWiredGramSettingsLoaded();
 	Local::rewriteSettingsIfNeeded();
 	Window::Theme::Background()->start();
 	checkSystemDarkMode();
@@ -651,7 +689,8 @@ void Application::ensureMaterialYou() const {
 		_private->materialYouController
 			= std::make_unique<WiredGram::MaterialYou::MaterialYouController>(
 				*_private->materialYouAppearance,
-				std::make_unique<ApplicationMaterialYouHost>());
+				std::make_unique<ApplicationMaterialYouHost>(),
+				std::make_unique<WiredGram::MaterialYou::WallpaperSeedService>());
 	}
 }
 
@@ -921,6 +960,9 @@ bool Application::eventFilter(QObject *object, QEvent *e) {
 	case QEvent::ApplicationActivate: {
 		if (object == QCoreApplication::instance()) {
 			updateNonIdle();
+			if (_private->materialYouController) {
+				_private->materialYouController->recheckWallpaperOnActivate();
+			}
 		}
 	} break;
 

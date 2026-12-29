@@ -34,6 +34,13 @@ struct MusicSelectionItem {
 
 [[nodiscard]] bool IsEphemeralCommandMedia(const MessageToSend &message);
 
+void ApplyGhostScheduling(
+	not_null<Main::Session*> session,
+	SendAction &action,
+	bool isEphemeralCommand = false,
+	bool hasTtlMedia = false,
+	bool commandOnly = false);
+
 void SendExistingDocument(
 	MessageToSend &&message,
 	not_null<DocumentData*> document,

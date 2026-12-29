@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/core_cloud_password.h"
 #include "data/components/ephemeral_messages.h"
 #include "data/data_changes.h"
+#include "data/data_histories.h"
 #include "data/data_peer.h"
 #include "data/data_poll.h"
 #include "data/data_session.h"
@@ -440,6 +441,8 @@ void ActivateBotButton(ClickHandlerContext context, BotButtonLookup lookup) {
 		const auto itemId = item->id;
 		const auto id = int32(button->buttonId);
 		const auto chosen = [=](std::vector<not_null<PeerData*>> result) {
+			peer->owner().histories().readInboxOnGhostAction(
+				peer->owner().history(peer));
 			using Flag = MTPmessages_SendBotRequestedPeer::Flag;
 			peer->session().api().request(MTPmessages_SendBotRequestedPeer(
 				MTP_flags(Flag::f_msg_id),
@@ -602,6 +605,8 @@ void ActivateBotButton(ClickHandlerContext context, BotButtonLookup lookup) {
 			.suggestedName = suggestedName,
 			.suggestedUsername = suggestedUsername,
 			.done = [=](not_null<UserData*> createdBot) {
+				peer->owner().histories().readInboxOnGhostAction(
+					peer->owner().history(peer));
 				using Flag = MTPmessages_SendBotRequestedPeer::Flag;
 				peer->session().api().request(
 					MTPmessages_SendBotRequestedPeer(

@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/premium_preview_box.h"
 #include "calls/calls_instance.h"
 #include "core/application.h"
+#include "core/core_settings.h"
 #include "core/click_handler_types.h" // ClickHandlerContext.
 #include "data/components/ephemeral_messages.h"
 #include "data/components/sponsored_messages.h"
@@ -62,6 +63,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wallet/wallet_fiat.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_local_premium.h"
+#include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_layers.h"
 
@@ -767,7 +770,9 @@ QString NewMessagePostAuthor(const Api::SendAction &action) {
 bool ShouldSendSilent(
 		not_null<PeerData*> peer,
 		const Api::SendOptions &options) {
-	return options.sendSilent()
+	return peer->session().wiredgramGhost().effectiveSendSilent(
+			options.silent,
+			Core::App().settings().sendSilentByDefault())
 		|| (peer->isBroadcast()
 			&& peer->owner().notifySettings().silentPosts(peer))
 		|| (peer->session().supportMode()
@@ -934,7 +939,10 @@ void ConfirmDeleteSelectedEphemeral(
 TextWithEntities DropDisallowedCustomEmoji(
 		not_null<PeerData*> to,
 		TextWithEntities text) {
-	if (to->session().premium() || to->isSelf()) {
+	if (to->session().premium()
+		|| to->isSelf()
+		|| WiredGram::ShouldUnlockLocalCustomEmojiPicker(
+			{ to->session().isPremiumReal() })) {
 		return text;
 	}
 	const auto isLocalIconEmoji = [](const EntityInText &entity) {
