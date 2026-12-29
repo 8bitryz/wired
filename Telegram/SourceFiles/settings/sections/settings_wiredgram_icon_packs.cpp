@@ -57,19 +57,6 @@ namespace {
 using namespace Builder;
 using namespace WiredGram::IconPacks;
 
-constexpr auto kRowVerticalPadBase = 10;
-constexpr auto kGripRightGapBase = 14;
-constexpr auto kSubtitleGapBase = 2;
-constexpr auto kPreviewTopGapBase = 6;
-constexpr auto kPreviewChipSizeBase = 24;
-constexpr auto kPreviewChipGapBase = 6;
-constexpr auto kPreviewChipRadiusBase = 6;
-constexpr auto kBadgeGapBase = 6;
-constexpr auto kBadgePadXBase = 6;
-constexpr auto kBadgePadYBase = 1;
-constexpr auto kToggleExtraHitBase = 12;
-constexpr auto kControlsGapBase = 4;
-
 class ToggleButton final : public Ui::AbstractButton {
 public:
 	ToggleButton(
@@ -100,8 +87,8 @@ ToggleButton::ToggleButton(
 	setPointerCursor(true);
 	const auto size = _toggle.getSize();
 	resize(
-		size.width() + style::ConvertScale(kToggleExtraHitBase),
-		size.height() + style::ConvertScale(kToggleExtraHitBase));
+		size.width() + st::wiredgramPackToggleExtraHit,
+		size.height() + st::wiredgramPackToggleExtraHit);
 	addClickHandler([=, cb = std::move(onToggle)](Qt::MouseButton button) {
 		if (button == Qt::LeftButton && cb) {
 			cb(!_toggle.checked());
@@ -231,15 +218,15 @@ void IconPackRow::rebuildTinted() {
 }
 
 int IconPackRow::resizeGetHeight(int newWidth) {
-	const auto padY = style::ConvertScale(kRowVerticalPadBase);
+	const auto padY = st::wiredgramPackRowVerticalPad;
 	auto contentHeight = st::semiboldFont->height;
 	if (!_subtitle.isEmpty()) {
-		contentHeight += style::ConvertScale(kSubtitleGapBase)
+		contentHeight += st::wiredgramPackSubtitleGap
 			+ st::normalFont->height;
 	}
 	if (!_samples.empty()) {
-		contentHeight += style::ConvertScale(kPreviewTopGapBase)
-			+ style::ConvertScale(kPreviewChipSizeBase);
+		contentHeight += st::wiredgramPackPreviewTopGap
+			+ st::wiredgramPackPreviewChipSize;
 	}
 	const auto totalHeight = std::max(
 		padY * 2 + contentHeight,
@@ -253,7 +240,7 @@ int IconPackRow::resizeGetHeight(int newWidth) {
 	_toggleButton->moveToRight(
 		rightMargin
 			+ _menuButton->width()
-			+ style::ConvertScale(kControlsGapBase),
+			+ st::wiredgramPackControlsGap,
 		(totalHeight - _toggleButton->height()) / 2,
 		newWidth);
 	return totalHeight;
@@ -280,26 +267,26 @@ void IconPackRow::paintEvent(QPaintEvent *e) {
 
 	const auto contentLeft = leftPad
 		+ gripWidth
-		+ style::ConvertScale(kGripRightGapBase);
+		+ st::wiredgramPackGripRightGap;
 	const auto rightMargin = st::settingsButtonNoIcon.padding.right() / 2;
 	const auto controlsWidth = rightMargin
 		+ _menuButton->width()
-		+ style::ConvertScale(kControlsGapBase)
+		+ st::wiredgramPackControlsGap
 		+ _toggleButton->width()
-		+ style::ConvertScale(kControlsGapBase);
+		+ st::wiredgramPackControlsGap;
 	const auto contentWidth = std::max(
 		1,
 		width() - contentLeft - controlsWidth);
 
-	auto y = style::ConvertScale(kRowVerticalPadBase);
+	auto y = st::wiredgramPackRowVerticalPad;
 	const auto titleHeight = st::semiboldFont->height;
 
 	auto titleAvailableWidth = contentWidth;
 	auto badgeWidth = 0;
 	auto badgeHeight = 0;
-	const auto badgeGap = style::ConvertScale(kBadgeGapBase);
-	const auto badgePadX = style::ConvertScale(kBadgePadXBase);
-	const auto badgePadY = style::ConvertScale(kBadgePadYBase);
+	const auto badgeGap = st::wiredgramPackBadgeGap;
+	const auto badgePadX = st::wiredgramPackBadgePadX;
+	const auto badgePadY = st::wiredgramPackBadgePadY;
 	const auto badgeFont = st::settingsPremiumNewBadge.style.font;
 	if (!_bundledBadge.isEmpty()) {
 		badgeWidth = badgeFont->width(_bundledBadge) + badgePadX * 2;
@@ -348,7 +335,7 @@ void IconPackRow::paintEvent(QPaintEvent *e) {
 
 	y += titleHeight;
 	if (!_subtitle.isEmpty()) {
-		y += style::ConvertScale(kSubtitleGapBase);
+		y += st::wiredgramPackSubtitleGap;
 		p.setPen(st::windowSubTextFg);
 		_subtitle.drawLeftElided(
 			p,
@@ -360,10 +347,10 @@ void IconPackRow::paintEvent(QPaintEvent *e) {
 	}
 
 	if (!_tinted.empty()) {
-		y += style::ConvertScale(kPreviewTopGapBase);
-		const auto chipSize = style::ConvertScale(kPreviewChipSizeBase);
-		const auto chipGap = style::ConvertScale(kPreviewChipGapBase);
-		const auto chipRadius = style::ConvertScale(kPreviewChipRadiusBase);
+		y += st::wiredgramPackPreviewTopGap;
+		const auto chipSize = st::wiredgramPackPreviewChipSize;
+		const auto chipGap = st::wiredgramPackPreviewChipGap;
+		const auto chipRadius = st::wiredgramPackPreviewChipRadius;
 		auto hq = PainterHighQualityEnabler(p);
 		auto x = contentLeft;
 		for (const auto &tinted : _tinted) {
@@ -433,10 +420,10 @@ DefaultFallbackRow::DefaultFallbackRow(
 }
 
 int DefaultFallbackRow::resizeGetHeight(int) {
-	const auto padY = style::ConvertScale(kRowVerticalPadBase);
+	const auto padY = st::wiredgramPackRowVerticalPad;
 	auto contentHeight = st::semiboldFont->height;
 	if (!_subtitle.isEmpty()) {
-		contentHeight += style::ConvertScale(kSubtitleGapBase)
+		contentHeight += st::wiredgramPackSubtitleGap
 			+ st::normalFont->height;
 	}
 	return std::max(
@@ -460,11 +447,11 @@ void DefaultFallbackRow::paintEvent(QPaintEvent *e) {
 	const auto rightMargin = st::settingsButtonNoIcon.padding.right() / 2;
 	const auto toggleSize = _lockedToggle.getSize();
 	const auto toggleHitW = toggleSize.width()
-		+ style::ConvertScale(kToggleExtraHitBase);
+		+ st::wiredgramPackToggleExtraHit;
 	const auto toggleAreaRight = width()
 		- rightMargin
 		- st::themesMenuToggle.width
-		- style::ConvertScale(kControlsGapBase);
+		- st::wiredgramPackControlsGap;
 	const auto toggleLeft = toggleAreaRight
 		- toggleHitW
 		+ (toggleHitW - toggleSize.width()) / 2;
@@ -473,17 +460,17 @@ void DefaultFallbackRow::paintEvent(QPaintEvent *e) {
 
 	const auto contentLeft = leftPad
 		+ gripWidth
-		+ style::ConvertScale(kGripRightGapBase);
+		+ st::wiredgramPackGripRightGap;
 	const auto contentWidth = std::max(
 		1,
-		toggleAreaRight - toggleHitW - style::ConvertScale(kControlsGapBase)
+		toggleAreaRight - toggleHitW - st::wiredgramPackControlsGap
 			- contentLeft);
 
-	auto y = style::ConvertScale(kRowVerticalPadBase);
+	auto y = st::wiredgramPackRowVerticalPad;
 	p.setPen(st::windowBoldFg);
 	_title.drawLeftElided(p, contentLeft, y, contentWidth, width());
 	if (!_subtitle.isEmpty()) {
-		y += st::semiboldFont->height + style::ConvertScale(kSubtitleGapBase);
+		y += st::semiboldFont->height + st::wiredgramPackSubtitleGap;
 		p.setPen(st::windowSubTextFg);
 		_subtitle.drawLeftElided(p, contentLeft, y, contentWidth, width());
 	}
@@ -621,7 +608,7 @@ void IconPackListWidget::rebuild() {
 		manager,
 		tr::lng_settings_wiredgram_icon_packs_default_title(tr::now),
 		tr::lng_settings_wiredgram_icon_packs_default_subtitle(tr::now));
-	const auto iconPx = style::ConvertScale(kRowPreviewIconPx);
+	const auto iconPx = st::wiredgramPackRowPreviewIcon;
 	const auto dpr = std::max(1, style::DevicePixelRatio());
 
 	for (const auto &row : rows) {

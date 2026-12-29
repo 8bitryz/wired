@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 #include "window/window_session_controller_link_info.h"
 
+#include "styles/style_boxes.h"
 #include "styles/style_layers.h"
 
 #include <QtCore/QRectF>
@@ -39,9 +40,6 @@ namespace WiredGram::IconPacks {
 namespace {
 
 constexpr auto kPreviewColumns = 6;
-constexpr auto kPreviewTileGapBase = 8;
-constexpr auto kPreviewTileSizeBase = 46;
-constexpr auto kPreviewTileRadiusBase = 8;
 
 [[nodiscard]] rpl::producer<QString> ErrorMessageForCode(
 		IconPackErrorCode errorCode) {
@@ -167,8 +165,8 @@ IconPackPreviewGrid::IconPackPreviewGrid(
 	std::vector<PreviewIconSample> samples)
 : RpWidget(parent)
 , _samples(std::move(samples))
-, _tileSize(style::ConvertScale(kPreviewTileSizeBase))
-, _gap(style::ConvertScale(kPreviewTileGapBase)) {
+, _tileSize(st::wiredgramPackPreviewTileSize)
+, _gap(st::wiredgramPackPreviewTileGap) {
 	rebuildTinted();
 	style::PaletteChanged(
 	) | rpl::on_next([=] {
@@ -190,8 +188,8 @@ int IconPackPreviewGrid::resizeGetHeight(int newWidth) {
 	if (_samples.empty()) {
 		return 0;
 	}
-	_gap = style::ConvertScale(kPreviewTileGapBase);
-	const auto minTile = style::ConvertScale(kPreviewTileSizeBase);
+	_gap = st::wiredgramPackPreviewTileGap;
+	const auto minTile = st::wiredgramPackPreviewTileSize;
 	_columns = std::clamp(
 		(newWidth + _gap) / std::max(1, minTile + _gap),
 		1,
@@ -209,7 +207,7 @@ void IconPackPreviewGrid::paintEvent(QPaintEvent *e) {
 	}
 	auto p = Painter(this);
 	auto hq = PainterHighQualityEnabler(p);
-	const auto radius = style::ConvertScale(kPreviewTileRadiusBase);
+	const auto radius = st::wiredgramPackPreviewTileRadius;
 	const auto count = int(_tinted.size());
 	const auto totalGridWidth = std::min(count, _columns) * _tileSize
 		+ std::max(0, std::min(count, _columns) - 1) * _gap;
@@ -358,7 +356,7 @@ void ShowInstallIconPackBox(
 	const auto resolvedIconCount
 		= prepared.archive->resolvedDesktopIconCount();
 	const auto lottieCount = prepared.archive->lottieOverrideCount();
-	const auto iconPx = style::ConvertScale(kDefaultPreviewIconPx);
+	const auto iconPx = st::wiredgramPackDefaultPreviewIcon;
 	const auto dpr = std::max(1, style::DevicePixelRatio());
 	auto samples = std::make_shared<std::vector<PreviewIconSample>>(
 		RenderPreviewGridMasks(
@@ -474,7 +472,7 @@ void ShowPreviewIconPackBox(
 	const auto metadata = archive.metadata();
 	const auto resolvedIconCount = archive.resolvedDesktopIconCount();
 	const auto lottieCount = archive.lottieOverrideCount();
-	const auto iconPx = style::ConvertScale(kDefaultPreviewIconPx);
+	const auto iconPx = st::wiredgramPackDefaultPreviewIcon;
 	const auto dpr = std::max(1, style::DevicePixelRatio());
 	auto samples = std::make_shared<std::vector<PreviewIconSample>>(
 		RenderPreviewGridMasks(

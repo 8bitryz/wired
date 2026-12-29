@@ -864,3 +864,8 @@ translateBoxCopy: IconButton {
 	rippleAreaSize: 32px;
 	ripple: defaultRippleAnimationBgOver;
 }
+
+wiredgramPackPreviewTileGap: 8px;
+wiredgramPackPreviewTileSize: 46px;
+wiredgramPackPreviewTileRadius: 8px;
+wiredgramPackDefaultPreviewIcon: 24px;
