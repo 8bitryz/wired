@@ -629,12 +629,12 @@ Domain::StartModernResult Domain::startModern(
 		return StartModernResult::Failed;
 	}
 	LOG(("App Info: reading encrypted info..."));
-	const auto parsed = WiredGram::ReadStoredAccountsInfo(
+	const auto accountsInfo = WiredGram::ReadStoredAccountsInfo(
 		info.stream,
 		Main::Domain::kPremiumMaxAccounts);
-	if (parsed.status != WiredGram::StoredAccountsReadStatus::Ok) {
-		if (parsed.status == WiredGram::StoredAccountsReadStatus::InvalidCount) {
-			LOG(("App Error: bad accounts count: %1").arg(parsed.declaredCount));
+	if (accountsInfo.status != WiredGram::StoredAccountsReadStatus::Ok) {
+		if (accountsInfo.status == WiredGram::StoredAccountsReadStatus::InvalidCount) {
+			LOG(("App Error: bad accounts count: %1").arg(accountsInfo.declaredCount));
 		} else {
 			LOG(("App Error: no accounts read."));
 		}
@@ -645,9 +645,9 @@ Domain::StartModernResult Domain::startModern(
 
 	auto sessions = base::flat_set<uint64>();
 	auto active = 0;
-	const auto validCount = int(parsed.slotIndices.size());
+	const auto validCount = int(accountsInfo.slotIndices.size());
 	for (auto i = 0; i != validCount; ++i) {
-		const auto index = parsed.slotIndices[i];
+		const auto index = accountsInfo.slotIndices[i];
 		auto account = std::make_unique<Main::Account>(
 			_owner,
 			_dataName,
@@ -673,8 +673,8 @@ Domain::StartModernResult Domain::startModern(
 		return StartModernResult::Failed;
 	}
 
-	if (parsed.activeSlot.has_value()) {
-		active = *parsed.activeSlot;
+	if (accountsInfo.activeSlot.has_value()) {
+		active = *accountsInfo.activeSlot;
 	}
 	_owner->activateFromStorage(active);
 
