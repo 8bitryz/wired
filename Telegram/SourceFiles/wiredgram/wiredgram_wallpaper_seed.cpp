@@ -445,6 +445,7 @@ void WallpaperSeedService::requestRefresh(
 		bool darkMode,
 		WallpaperRefreshMode mode) {
 	if (mode == WallpaperRefreshMode::Debounced && _scheduler) {
+		cancelPending();
 		_hasDebounced = true;
 		const auto weak = base::make_weak(this);
 		_scheduler->scheduleDebounced(_debounceMs, [weak, darkMode] {

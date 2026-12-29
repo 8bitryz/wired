@@ -121,7 +121,7 @@ private:
 	void handleKdeWatchEvent();
 	void notifyChanged();
 
-	Gio::Settings _gnomeSettings;
+	mutable Gio::Settings _gnomeSettings;
 	gulong _gnomeChangedId = 0;
 	bool _gnomeHasLightKey = false;
 	bool _gnomeHasDarkKey = false;

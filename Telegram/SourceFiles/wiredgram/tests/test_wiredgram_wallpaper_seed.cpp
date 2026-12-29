@@ -568,10 +568,17 @@ Image=file:///tmp/primary%20wall.png
 	controller.start();
 	scheduler->runAllJobs();
 
+	const auto appliesBeforeBurst = host->applied().size();
+	wallProvider->setPath(pathC);
+	controller.refreshFromWallpaper();
 	wallProvider->setPath(pathB);
 	for (auto i = 0; i != 5; ++i) {
 		wallProvider->emitChanged();
 	}
+	const auto pendingDuringBurst = scheduler->pendingJobCount();
+	scheduler->runJob(0);
+	const auto cachedDuringBurst = controller.settings().cachedSeedArgb();
+	const auto appliesDuringBurst = host->applied().size();
 	const auto schedulesAfterBurst = scheduler->debounceSchedules();
 	const auto debouncedPendingBeforeFire = scheduler->hasDebounced();
 	const auto jobsBeforeDebounceFire = scheduler->pendingJobCount();
@@ -604,6 +611,11 @@ Image=file:///tmp/primary%20wall.png
 
 	return FirstFailure({
 		ExpectTrue("expected seeds computed", expectedA && expectedB && expectedC),
+		ExpectTrue(
+			"superseded wallpaper cannot repaint or update cache during debounce",
+			pendingDuringBurst == 1
+				&& cachedDuringBurst == expectedA
+				&& appliesDuringBurst == appliesBeforeBurst),
 		ExpectTrue(
 			"5 change bursts coalesced into one debounced job",
 			schedulesAfterBurst == 5
