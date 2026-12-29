@@ -40,10 +40,23 @@ wiredgram-linux-debug:
     GIT_SUBMODULE_DEPTH: "1"
     GIT_SUBMODULE_FORCE_HTTPS: "true"
   timeout: 3h
+  cache:
+    key: wiredgram-linux-debug-$CI_COMMIT_REF_SLUG
+    paths:
+      - .ccache/
+    when: always
+  artifacts:
+    name: WiredGram-linux-debug-$CI_COMMIT_SHORT_SHA
+    paths:
+      - out/WiredGram.tar.xz
+    expire_in: 7 days
+    when: always
   script:
     - |
       docker run --rm -u "$(id -u)" -v "$CI_PROJECT_DIR:/usr/src/tdesktop" \
-        -e CMAKE_BUILD_PARALLEL_LEVEL=2 "$TDESKTOP_BUILD_IMAGE" bash -ec '
+        -e CCACHE_DIR=/usr/src/tdesktop/.ccache -e CCACHE_MAXSIZE=2G \
+        -e CCACHE_SLOPPINESS=pch_defines,time_macros -e QT_QPA_PLATFORM=offscreen \
+        -e CMAKE_BUILD_PARALLEL_LEVEL=2 "$TDESKTOP_BUILD_IMAGE" env -u CCACHE_DISABLE bash -ec '
           python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
           Telegram/configure.sh -D CMAKE_CONFIGURATION_TYPES=Debug \
             -D DESKTOP_APP_ENABLE_LTO=OFF -D CMAKE_BUILD_TYPE=Debug \
@@ -52,4 +65,10 @@ wiredgram-linux-debug:
           python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
           cmake --build out --config Debug --target Telegram
           test -x out/Debug/WiredGram
+          mkdir -p out/artifact
+          strip -o out/artifact/WiredGram out/Debug/WiredGram
+          test -x out/artifact/WiredGram
+          tar -cJf out/WiredGram.tar.xz -C out/artifact WiredGram
+          python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
+          cmake --build out --config Debug --target run_wiredgram_tests
         '
