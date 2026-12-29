@@ -106,6 +106,7 @@ wiredgram_add_unit_test(test_wiredgram_icon_runtime
     SOURCES
         wiredgram/wiredgram_icon_pack_runtime.cpp
         wiredgram/wiredgram_icon_pack_runtime.h
+        wiredgram/wiredgram_icon_pack_preview.cpp
         wiredgram/tests/test_wiredgram_icon_runtime.cpp
     STANDALONE_LIBS
         Qt6::Gui
@@ -162,6 +163,15 @@ target_sources(test_wiredgram_icon_pack_manager_ui
 PRIVATE
     ${src_loc}/../Resources/qrc/telegram/wiredgram_icon_packs.qrc
 )
+
+foreach(runtime_test IN ITEMS test_wiredgram_icon_runtime test_wiredgram_icon_pack_preview test_wiredgram_icon_pack_manager_ui)
+    if (WIREDGRAM_STANDALONE_TESTS)
+        target_include_directories(${runtime_test} PRIVATE ${telegram_loc}/lib_lottie)
+        target_sources(${runtime_test} PRIVATE ${telegram_loc}/lib_lottie/lottie/lottie_icon_override.cpp)
+    else()
+        target_link_libraries(${runtime_test} PRIVATE desktop-app::lib_lottie)
+    endif()
+endforeach()
 
 foreach(icon_test IN ITEMS test_wiredgram_icon_seam test_wiredgram_icon_runtime test_wiredgram_icon_pack_preview test_wiredgram_icon_pack_manager_ui)
     if (WIREDGRAM_STANDALONE_TESTS)

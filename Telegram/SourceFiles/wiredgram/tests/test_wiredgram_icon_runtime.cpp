@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "wiredgram/wiredgram_icon_pack_runtime.h"
 
+#include "lottie/lottie_icon_override.h"
 #include "tests/test_named_checks.hpp"
 #include "ui/image/svg_safety.h"
 #include "ui/style/style_core.h"
@@ -746,8 +747,78 @@ void RepaintProbeWidget::paintEvent(QPaintEvent *) {
 	});
 }
 
+[[nodiscard]] QString CheckAnimatedOverrides() {
+	auto root = QTemporaryDir();
+	auto settings = Settings(Settings::DefaultPath(root.path()));
+	settings.load();
+	auto runtime = IconPackRuntime(
+		settings,
+		IconPackManager::DefaultStorageDir(root.path()));
+	runtime.start();
+	const auto animation = QByteArray(
+		R"({"v":"5.7.4","fr":60,"ip":0,"op":30,"w":24,"h":24,"layers":[]})");
+	const auto bytes = BuildZipArchive({
+		{ "metadata.json", R"({
+			"packId":"animated", "packName":"Test", "version":"1",
+			"author":"@test",
+			"icons":{"lottie:voice_and_video":"animation.json"},
+			"desktop":{
+				"lottie:photo_editor_pen@0":"vertical.svg",
+				"lottie:photo_editor_pen@20":"horizontal.png",
+				"profile/unmute":"vertical.svg",
+				"profile/mute":"horizontal.png"
+			}
+		})" },
+		{ "animation.json", animation },
+		{ "vertical.svg", MakeVerticalBarSvg() },
+		{ "horizontal.png", MakeHorizontalBarPng() },
+	});
+	if (!runtime.manager().installFromBytes(bytes, true).ok()) {
+		return u"Animated fixture did not install"_q;
+	}
+	const auto resolve = [](QString path) {
+		return Lottie::ResolveIconOverride({}, path, {});
+	};
+	const auto voice = u":/animations/chat/voice_to_video.tgs"_q;
+	const auto pen = Lottie::ResolveIconOverride(u"photo_editor_pen"_q, {}, {});
+	const auto mute = Lottie::ResolveIconOverride(u"profile_muting"_q, {}, {});
+	const auto render = [](const Lottie::IconOverride &icon, int frame) {
+		auto image = QImage(24, 24, QImage::Format_ARGB32_Premultiplied);
+		image.fill(Qt::transparent);
+		if (icon.render && icon.render(image, frame, 21, Qt::red)) {
+			return image;
+		}
+		return QImage();
+	};
+	const auto first = render(pen, 0);
+	const auto middle = render(pen, 10);
+	const auto last = render(pen, 20);
+	const auto synthetic = render(mute, 20);
+	if (first.isNull() || middle.isNull() || last.isNull() || synthetic.isNull()) {
+		return u"Missing static keyframes or synthesized transition"_q;
+	}
+	const auto resolved = resolve(voice);
+	const auto sticker = resolve(u":/stickers/chat/voice_to_video.tgs"_q);
+	const auto custom = Lottie::ResolveIconOverride({}, voice, animation);
+	const auto disabled = runtime.manager().setPackEnabled(u"animated"_q, false);
+	return FirstFailure({
+		ExpectTrue("external media untouched", sticker.animation.isEmpty()
+			&& !sticker.render && custom.animation.isEmpty() && !custom.render),
+		ExpectTrue("Android animation bridge", resolved.animation == animation),
+		ExpectTrue("keyframe endpoints", MatchesVerticalBar(first)
+			&& MatchesHorizontalBar(last)),
+		ExpectTrue("tinted crossfade", middle.pixelColor(12, 12).red() == 255
+			&& middle.pixelColor(12, 6).alpha() > 0
+			&& middle.pixelColor(12, 6).alpha() < 255
+			&& middle.pixelColor(6, 12).alpha() > 0),
+		ExpectTrue("static compatibility", synthetic == last),
+		ExpectTrue("live disable", disabled && resolve(voice).animation.isEmpty()),
+	});
+}
+
 [[nodiscard]] std::vector<Check> Checks() {
 	return {
+		{ "icon-runtime.animated-overrides", CheckAnimatedOverrides },
 		{
 			"icon-runtime.fresh-startup-bundled-solar-disabled-stock-rendering",
 			CheckFreshStartupBundledSolarDisabledStockRendering,
