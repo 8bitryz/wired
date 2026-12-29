@@ -126,7 +126,7 @@ void Tray::rebuildMenu() {
 			const auto weakAccount = base::make_weak(activeAccount);
 			auto ghostText = rpl::combine(
 				session->wiredgramGhost().activeValue(),
-				_textUpdates.events_starting_with(rpl::empty)
+				_textUpdates.events_starting_with({})
 			) | rpl::map([](bool active, rpl::empty_value) {
 				return active
 					? tr::lng_tray_wiredgram_ghost_disable(tr::now)
