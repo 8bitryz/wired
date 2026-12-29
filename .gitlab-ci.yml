@@ -33,23 +33,20 @@ wiredgram-linux-debug:
     - name: docker:28-dind
       command: ["--tls=false"]
   variables:
+    TDESKTOP_BUILD_IMAGE: ghcr.io/telegramdesktop/tdesktop/centos_env@sha256:f5aed321d3f7ec48c778e4c8005c48aa8534ed5caf9fef42cd7f8b0a9fd99d27
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
     GIT_SUBMODULE_STRATEGY: recursive
     GIT_SUBMODULE_DEPTH: "1"
     GIT_SUBMODULE_FORCE_HTTPS: "true"
   timeout: 3h
-  before_script:
-    - apk add --no-cache python3 py3-jinja2
   script:
-    - DEBUG= LTO= JOBS=2 python3 Telegram/build/docker/centos_env/gen_dockerfile.py > /tmp/Dockerfile
-    - python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
-    - docker build -t tdesktop:centos_env - < /tmp/Dockerfile
     - |
       docker run --rm -u "$(id -u)" -v "$CI_PROJECT_DIR:/usr/src/tdesktop" \
-        -e CMAKE_BUILD_PARALLEL_LEVEL=2 tdesktop:centos_env bash -ec '
+        -e CMAKE_BUILD_PARALLEL_LEVEL=2 "$TDESKTOP_BUILD_IMAGE" bash -ec '
           python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
           Telegram/configure.sh -D CMAKE_CONFIGURATION_TYPES=Debug \
+            -D DESKTOP_APP_ENABLE_LTO=OFF -D CMAKE_BUILD_TYPE=Debug \
             -D CMAKE_CXX_FLAGS_DEBUG=-O0 -D CMAKE_C_FLAGS_DEBUG=-O0 \
             -D TDESKTOP_API_TEST=ON -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON
           python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
