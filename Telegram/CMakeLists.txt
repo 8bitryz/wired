@@ -2284,6 +2284,8 @@ PRIVATE
     settings/sections/settings_wiredgram_appearance.h
     settings/sections/settings_wiredgram_general.cpp
     settings/sections/settings_wiredgram_general.h
+    settings/sections/settings_wiredgram_icon_packs.cpp
+    settings/sections/settings_wiredgram_icon_packs.h
     settings/sections/settings_wiredgram_privacy.cpp
     settings/sections/settings_wiredgram_privacy.h
     speech/speech_catalog.cpp

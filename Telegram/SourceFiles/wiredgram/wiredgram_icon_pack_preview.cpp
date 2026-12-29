@@ -414,4 +414,103 @@ PreparedIconPackInstall PrepareIconPackInstallFromFile(
 	return PrepareIconPackInstallFromBytes(manager, std::move(bytes));
 }
 
+QString FormatPackSubtitle(const IconPackMetadata &metadata) {
+	const auto author = metadata.author.trimmed();
+	const auto rawVersion = metadata.version.trimmed();
+	const auto version = rawVersion.isEmpty()
+		? QString()
+		: (rawVersion.startsWith(QLatin1Char('v'), Qt::CaseInsensitive)
+			? rawVersion
+			: (u"v"_q + rawVersion));
+	if (!author.isEmpty() && !version.isEmpty()) {
+		return author + u" · "_q + version;
+	}
+	return !author.isEmpty() ? author : version;
+}
+
+PackRowCapabilities PackCapabilitiesFor(const PackSummary &summary) {
+	return PackRowCapabilities{
+		.toggleable = true,
+		.reorderable = true,
+		.canPreview = true,
+		.canExport = true,
+		.canDelete = !summary.bundled,
+		.showBundledBadge = summary.bundled,
+	};
+}
+
+PackRowCapabilities DefaultFallbackRowCapabilities() {
+	return PackRowCapabilities{
+		.toggleable = false,
+		.reorderable = false,
+		.canPreview = false,
+		.canExport = false,
+		.canDelete = false,
+		.showBundledBadge = false,
+	};
+}
+
+std::vector<PackListRow> BuildPackListRows(
+		const IconPackManager &manager,
+		const QString &defaultTitle,
+		const QString &defaultSubtitle) {
+	const auto summaries = manager.packs();
+	auto rows = std::vector<PackListRow>();
+	rows.reserve(summaries.size() + 1);
+	for (const auto &summary : summaries) {
+		rows.push_back(PackListRow{
+			.packId = summary.metadata.packId,
+			.title = summary.metadata.packName,
+			.subtitle = FormatPackSubtitle(summary.metadata),
+			.isDefaultFallback = false,
+			.bundled = summary.bundled,
+			.enabled = summary.enabled,
+			.desktopIconCount = summary.desktopIconCount,
+			.lottieOverrideCount = summary.lottieOverrideCount,
+			.capabilities = PackCapabilitiesFor(summary),
+		});
+	}
+	rows.push_back(PackListRow{
+		.title = defaultTitle,
+		.subtitle = defaultSubtitle,
+		.isDefaultFallback = true,
+		.bundled = false,
+		.enabled = true,
+		.capabilities = DefaultFallbackRowCapabilities(),
+	});
+	return rows;
+}
+
+bool ApplyPackListDragReorder(
+		IconPackManager &manager,
+		int fromIndex,
+		int toIndex) {
+	const auto currentOrder = manager.order();
+	const auto count = int(currentOrder.size());
+	if (count < 2
+		|| fromIndex < 0
+		|| fromIndex >= count
+		|| toIndex < 0
+		|| toIndex >= count
+		|| fromIndex == toIndex) {
+		return false;
+	}
+	auto nextOrder = currentOrder;
+	nextOrder.move(fromIndex, toIndex);
+	return manager.setOrder(nextOrder);
+}
+
+QString SuggestedExportFileName(const PackSummary &summary) {
+	const auto id = summary.metadata.packId.trimmed();
+	return (id.isEmpty() ? u"icon_pack"_q : id) + u".icons"_q;
+}
+
+std::vector<PreviewIconSample> RenderRowPreviewStripMasks(
+		const IconPackArchive &archive,
+		int maxCount,
+		int targetPx,
+		int devicePixelRatio) {
+	return RenderPreviewGridMasks(archive, maxCount, targetPx, devicePixelRatio);
+}
+
 } // namespace WiredGram::IconPacks

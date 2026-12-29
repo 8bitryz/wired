@@ -23,6 +23,8 @@ namespace WiredGram::IconPacks {
 
 inline constexpr auto kDefaultPreviewGridCount = 12;
 inline constexpr auto kDefaultPreviewIconPx = 24;
+inline constexpr auto kRowPreviewStripCount = 4;
+inline constexpr auto kRowPreviewIconPx = 18;
 
 enum class ChatDocumentAction {
 	Native,
@@ -58,6 +60,27 @@ struct PreparedIconPackInstall {
 			&& archive.has_value()
 			&& !validatedArchiveBytes.isEmpty();
 	}
+};
+
+struct PackRowCapabilities {
+	bool toggleable = true;
+	bool reorderable = true;
+	bool canPreview = true;
+	bool canExport = true;
+	bool canDelete = false;
+	bool showBundledBadge = false;
+};
+
+struct PackListRow {
+	QString packId;
+	QString title;
+	QString subtitle;
+	bool isDefaultFallback = false;
+	bool bundled = false;
+	bool enabled = false;
+	int desktopIconCount = 0;
+	int lottieOverrideCount = 0;
+	PackRowCapabilities capabilities;
 };
 
 [[nodiscard]] bool IsIconPackDocumentName(
@@ -99,5 +122,30 @@ struct PreparedIconPackInstall {
 [[nodiscard]] PreparedIconPackInstall PrepareIconPackInstallFromFile(
 	const IconPackManager &manager,
 	const QString &filePath);
+
+[[nodiscard]] QString FormatPackSubtitle(const IconPackMetadata &metadata);
+
+[[nodiscard]] PackRowCapabilities PackCapabilitiesFor(
+	const PackSummary &summary);
+
+[[nodiscard]] PackRowCapabilities DefaultFallbackRowCapabilities();
+
+[[nodiscard]] std::vector<PackListRow> BuildPackListRows(
+	const IconPackManager &manager,
+	const QString &defaultTitle,
+	const QString &defaultSubtitle = QString());
+
+[[nodiscard]] bool ApplyPackListDragReorder(
+	IconPackManager &manager,
+	int fromIndex,
+	int toIndex);
+
+[[nodiscard]] QString SuggestedExportFileName(const PackSummary &summary);
+
+[[nodiscard]] std::vector<PreviewIconSample> RenderRowPreviewStripMasks(
+	const IconPackArchive &archive,
+	int maxCount = kRowPreviewStripCount,
+	int targetPx = kRowPreviewIconPx,
+	int devicePixelRatio = 1);
 
 } // namespace WiredGram::IconPacks

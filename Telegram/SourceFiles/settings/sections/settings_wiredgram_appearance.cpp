@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "settings/sections/settings_chat.h"
 #include "settings/sections/settings_wiredgram.h"
+#include "settings/sections/settings_wiredgram_icon_packs.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
 #include "ui/effects/animations.h"
@@ -594,13 +595,16 @@ void BuildMaterialYouSection(SectionBuilder &builder) {
 
 void BuildIconPackSection(SectionBuilder &builder) {
 	builder.addSkip();
-	builder.addSubsectionTitle({
-		.id = u"wiredgram/appearance/icon_pack"_q,
-		.title = tr::lng_settings_wiredgram_icon_pack(),
+	builder.addSectionButton({
+		.title = tr::lng_settings_wiredgram_icon_packs(),
+		.targetSection = WiredGramIconPacksId(),
+		.icon = { &st::menuIconCustomize },
 		.keywords = {
 			u"wiredgram"_q,
 			u"icon pack"_q,
+			u"icon packs"_q,
 			u"icons"_q,
+			u"solar"_q,
 			u"lottie"_q,
 		},
 	});

@@ -35,6 +35,11 @@ void ShowInstallIconPackBox(
 	PreparedIconPackInstall prepared,
 	Fn<void(const IconPackInstallResult &)> onInstalled = nullptr);
 
+void ShowPreviewIconPackBox(
+	std::shared_ptr<Ui::Show> show,
+	Window::SessionController *controller,
+	const IconPackArchive &archive);
+
 void OpenIconPackFromFile(
 	std::shared_ptr<Ui::Show> show,
 	Window::SessionController *controller,

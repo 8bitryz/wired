@@ -241,6 +241,94 @@ void IconPackPreviewGrid::paintEvent(QPaintEvent *e) {
 	}
 }
 
+void PopulateIconPackBoxDetails(
+		not_null<Ui::GenericBox*> box,
+		const base::weak_ptr<Window::SessionController> &weakController,
+		const IconPackMetadata &metadata,
+		bool isUpdate,
+		const QString &existingVersion,
+		int resolvedIconCount,
+		int lottieCount,
+		std::vector<PreviewIconSample> samples) {
+	box->addRow(
+		object_ptr<Ui::FlatLabel>(
+			box,
+			rpl::single(tr::bold(metadata.packName)),
+			st::boxLabel),
+		st::boxRowPadding);
+
+	if (!metadata.author.isEmpty()) {
+		const auto segments = ParseAuthorSegments(metadata.author);
+		auto usernames = std::vector<QString>();
+		auto markedAuthor = BuildAuthorMarkedText(segments, usernames);
+		const auto authorLabel = box->addRow(
+			object_ptr<Ui::FlatLabel>(
+				box,
+				std::move(markedAuthor),
+				st::boxDividerLabel),
+			QMargins(
+				st::boxRowPadding.left(),
+				st::boxLittleSkip / 2,
+				st::boxRowPadding.right(),
+				0));
+		const auto weakBox = base::make_weak(box.get());
+		for (auto i = 0; i != int(usernames.size()); ++i) {
+			const auto username = usernames[i];
+			authorLabel->setLink(
+				i + 1,
+				std::make_shared<LambdaClickHandler>([=] {
+					if (const auto strongBox = weakBox.get()) {
+						strongBox->closeBox();
+					}
+					OpenAuthorMention(weakController, username);
+				}));
+		}
+	}
+
+	auto versionText = isUpdate
+		? tr::lng_wiredgram_icon_pack_version_update(
+			lt_from,
+			rpl::single(existingVersion),
+			lt_to,
+			rpl::single(metadata.version))
+		: tr::lng_wiredgram_icon_pack_version(
+			lt_version,
+			rpl::single(metadata.version));
+	box->addRow(
+		object_ptr<Ui::FlatLabel>(
+			box,
+			std::move(versionText),
+			st::boxDividerLabel),
+		QMargins(
+			st::boxRowPadding.left(),
+			st::boxLittleSkip / 2,
+			st::boxRowPadding.right(),
+			0));
+
+	box->addRow(
+		object_ptr<Ui::FlatLabel>(
+			box,
+			FormatCountsText(resolvedIconCount, lottieCount),
+			st::boxDividerLabel),
+		QMargins(
+			st::boxRowPadding.left(),
+			st::boxLittleSkip / 2,
+			st::boxRowPadding.right(),
+			0));
+
+	if (!samples.empty()) {
+		box->addRow(
+			object_ptr<IconPackPreviewGrid>(
+				box,
+				std::move(samples)),
+			QMargins(
+				st::boxRowPadding.left(),
+				st::boxLittleSkip,
+				st::boxRowPadding.right(),
+				0));
+	}
+}
+
 } // namespace
 
 void ShowIconPackErrorBox(
@@ -288,83 +376,15 @@ void ShowInstallIconPackBox(
 			? tr::lng_wiredgram_icon_pack_update_title()
 			: tr::lng_wiredgram_icon_pack_install_title());
 
-		box->addRow(
-			object_ptr<Ui::FlatLabel>(
-				box,
-				rpl::single(tr::bold(metadata.packName)),
-				st::boxLabel),
-			st::boxRowPadding);
-
-		if (!metadata.author.isEmpty()) {
-			const auto segments = ParseAuthorSegments(metadata.author);
-			auto usernames = std::vector<QString>();
-			auto markedAuthor = BuildAuthorMarkedText(segments, usernames);
-			const auto authorLabel = box->addRow(
-				object_ptr<Ui::FlatLabel>(
-					box,
-					std::move(markedAuthor),
-					st::boxDividerLabel),
-				QMargins(
-					st::boxRowPadding.left(),
-					st::boxLittleSkip / 2,
-					st::boxRowPadding.right(),
-					0));
-			const auto weakBox = base::make_weak(box.get());
-			for (auto i = 0; i != int(usernames.size()); ++i) {
-				const auto username = usernames[i];
-				authorLabel->setLink(
-					i + 1,
-					std::make_shared<LambdaClickHandler>([=] {
-						if (const auto strongBox = weakBox.get()) {
-							strongBox->closeBox();
-						}
-						OpenAuthorMention(weakController, username);
-					}));
-			}
-		}
-
-		auto versionText = isUpdate
-			? tr::lng_wiredgram_icon_pack_version_update(
-				lt_from,
-				rpl::single(existingVersion),
-				lt_to,
-				rpl::single(metadata.version))
-			: tr::lng_wiredgram_icon_pack_version(
-				lt_version,
-				rpl::single(metadata.version));
-		box->addRow(
-			object_ptr<Ui::FlatLabel>(
-				box,
-				std::move(versionText),
-				st::boxDividerLabel),
-			QMargins(
-				st::boxRowPadding.left(),
-				st::boxLittleSkip / 2,
-				st::boxRowPadding.right(),
-				0));
-
-		box->addRow(
-			object_ptr<Ui::FlatLabel>(
-				box,
-				FormatCountsText(resolvedIconCount, lottieCount),
-				st::boxDividerLabel),
-			QMargins(
-				st::boxRowPadding.left(),
-				st::boxLittleSkip / 2,
-				st::boxRowPadding.right(),
-				0));
-
-		if (!samples->empty()) {
-			box->addRow(
-				object_ptr<IconPackPreviewGrid>(
-					box,
-					std::move(*samples)),
-				QMargins(
-					st::boxRowPadding.left(),
-					st::boxLittleSkip,
-					st::boxRowPadding.right(),
-					0));
-		}
+		PopulateIconPackBoxDetails(
+			box,
+			weakController,
+			metadata,
+			isUpdate,
+			existingVersion,
+			resolvedIconCount,
+			lottieCount,
+			std::move(*samples));
 
 		Ui::Checkbox *enableCheckbox = nullptr;
 		if (!isUpdate) {
@@ -396,7 +416,12 @@ void ShowInstallIconPackBox(
 			? base::make_weak(enableCheckbox)
 			: base::weak_qptr<Ui::Checkbox>();
 		const auto weakBox = base::make_weak(box.get());
+		const auto submitted = std::make_shared<bool>(false);
 		const auto confirm = [=] {
+			if (*submitted) {
+				return;
+			}
+			*submitted = true;
 			const auto enableAfterInstall = weakCheckbox
 				? weakCheckbox->checked()
 				: true;
@@ -435,6 +460,69 @@ void ShowInstallIconPackBox(
 				: tr::lng_wiredgram_icon_pack_install_button(),
 			confirm);
 		box->addButton(tr::lng_cancel(), [=] {
+			box->closeBox();
+		});
+	});
+
+	PresentBox(show, controller, std::move(box));
+}
+
+void ShowPreviewIconPackBox(
+		std::shared_ptr<Ui::Show> show,
+		Window::SessionController *controller,
+		const IconPackArchive &archive) {
+	const auto metadata = archive.metadata();
+	const auto resolvedIconCount = archive.resolvedDesktopIconCount();
+	const auto lottieCount = archive.lottieOverrideCount();
+	const auto iconPx = style::ConvertScale(kDefaultPreviewIconPx);
+	const auto dpr = std::max(1, style::DevicePixelRatio());
+	auto samples = std::make_shared<std::vector<PreviewIconSample>>(
+		RenderPreviewGridMasks(
+			archive,
+			kDefaultPreviewGridCount,
+			iconPx,
+			dpr));
+	const auto weakController = base::make_weak(controller);
+
+	auto box = Box([=](not_null<Ui::GenericBox*> box) {
+		box->setWidth(st::boxWideWidth);
+		box->setTitle(tr::lng_wiredgram_icon_pack_preview_title());
+
+		PopulateIconPackBoxDetails(
+			box,
+			weakController,
+			metadata,
+			false,
+			QString(),
+			resolvedIconCount,
+			lottieCount,
+			std::move(*samples));
+
+		if (!metadata.attribution.isEmpty()) {
+			box->addRow(
+				object_ptr<Ui::FlatLabel>(
+					box,
+					rpl::single(metadata.attribution),
+					st::boxDividerLabel),
+				QMargins(
+					st::boxRowPadding.left(),
+					st::boxLittleSkip,
+					st::boxRowPadding.right(),
+					0));
+		} else if (!metadata.license.isEmpty()) {
+			box->addRow(
+				object_ptr<Ui::FlatLabel>(
+					box,
+					rpl::single(metadata.license),
+					st::boxDividerLabel),
+				QMargins(
+					st::boxRowPadding.left(),
+					st::boxLittleSkip,
+					st::boxRowPadding.right(),
+					0));
+		}
+
+		box->addButton(tr::lng_close(), [=] {
 			box->closeBox();
 		});
 	});
