@@ -1,5 +1,10 @@
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+
 stages:
   - test
+  - release
 
 wiredgram-native-tests:
   stage: test
@@ -25,6 +30,7 @@ wiredgram-native-tests:
 wiredgram-linux-debug:
   stage: test
   rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
     - if: '$CI_COMMIT_BRANCH =~ /^ci\/wiredgram-debug-/'
     - if: '$CI_PIPELINE_SOURCE == "web"'
       when: manual
@@ -39,7 +45,7 @@ wiredgram-linux-debug:
     GIT_SUBMODULE_STRATEGY: recursive
     GIT_SUBMODULE_DEPTH: "1"
     GIT_SUBMODULE_FORCE_HTTPS: "true"
-  timeout: 3h
+  timeout: 6h
   cache:
     key: wiredgram-linux-debug-$CI_COMMIT_REF_SLUG
     paths:
@@ -72,3 +78,35 @@ wiredgram-linux-debug:
           python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
           cmake --build out --config Debug --target run_wiredgram_tests
         '
+
+wiredgram-release:
+  stage: release
+  image:
+    name: curlimages/curl:8.12.1
+    entrypoint: [""]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
+  dependencies:
+    - wiredgram-linux-debug
+  script:
+    - |
+      set -eu
+      version=$(awk '$1 == "AppVersionStr" {print $2}' Telegram/build/version)
+      test -n "$version"
+      tag="v${version}-linux-debug.${CI_PIPELINE_IID}"
+      project="$CI_API_V4_URL/projects/$CI_PROJECT_ID"
+      archive="WiredGram-linux-x86_64.tar.xz"
+      url="$project/packages/generic/wiredgram/$tag/$archive"
+      test -s out/WiredGram.tar.xz
+      curl --fail-with-body --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+        --upload-file out/WiredGram.tar.xz "$url"
+      curl --fail-with-body --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+        --header "Content-Type: application/json" --data @- "$project/releases" <<EOF
+      {
+        "name": "WiredGram $version Linux Debug #$CI_PIPELINE_IID",
+        "tag_name": "$tag",
+        "ref": "$CI_COMMIT_SHA",
+        "description": "Linux x86_64 Debug build with Telegram test API credentials. Commit $CI_COMMIT_SHA.",
+        "assets": {"links": [{"name": "$archive", "url": "$url", "link_type": "package"}]}
+      }
+      EOF
