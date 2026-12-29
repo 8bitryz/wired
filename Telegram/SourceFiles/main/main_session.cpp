@@ -67,6 +67,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_lock_widgets.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_archive_manager.h"
 #include "wiredgram/wiredgram_deleted_archive.h"
 #include "wiredgram/wiredgram_edit_history.h"
 #include "wiredgram/wiredgram_expiring_media.h"
@@ -135,6 +136,12 @@ Session::Session(
 	_userId.bare,
 	local().wiredgramDatabase(),
 	local().wiredgramExpiringMediaPath()))
+, _wiredgramArchiveManager(std::make_unique<WiredGram::ArchiveManager>(
+	WiredGram::Settings::Global(),
+	*_wiredgramDeletedArchive,
+	*_wiredgramEditHistory,
+	*_wiredgramExpiringMedia,
+	local().wiredgramDatabase()))
 , _wiredgramHiddenParticipantsPersistence(
 	std::make_unique<WiredGram::SqlHiddenParticipantsPersistence>(
 		local().wiredgramDatabase()))
@@ -219,13 +226,20 @@ Session::Session(
 , _cachedReactionIconFactory(std::make_unique<ReactionIconFactory>())
 , _supportHelper(Support::Helper::Create(this))
 , _fastButtonsBots(std::make_unique<Support::FastButtonsBots>(this))
-, _saveSettingsTimer([=] { saveSettings(); }) {
+, _saveSettingsTimer([=] { saveSettings(); })
+, _wiredgramArchivePruneTimer([=] {
+	_wiredgramArchiveManager->runRetentionPruning(
+		int64(base::unixtime::now()));
+}) {
 	Expects(_settings != nullptr);
 
 	_wiredgramHiddenParticipants->setPersistence(
 		_wiredgramHiddenParticipantsPersistence.get());
 
-	_wiredgramEditHistory->pruneExpired(int64(base::unixtime::now()));
+	_wiredgramArchiveManager->runRetentionPruning(
+		int64(base::unixtime::now()));
+	_wiredgramArchivePruneTimer.callEach(
+		WiredGram::ArchiveManager::kPeriodicPruneIntervalMs);
 	_wiredgramEditHistory->markConfigChanges(
 	) | rpl::on_next([=] {
 		for (const auto &[peerId, msgId]
@@ -406,6 +420,7 @@ QByteArray Session::validTmpPassword() const {
 void Session::finishLogout() {
 	Wallet::CloseWallet(this);
 	unlockTerms();
+	_wiredgramArchivePruneTimer.cancel();
 	_wiredgramGhost->clearLocalState();
 	_wiredgramDeletedArchive->clearLocalState();
 	_wiredgramEditHistory->clearLocalState();

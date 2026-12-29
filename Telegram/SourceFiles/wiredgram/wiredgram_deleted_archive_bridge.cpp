@@ -19,12 +19,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_saved_messages.h"
 #include "data/data_saved_sublist.h"
 #include "data/data_session.h"
+#include "data/data_user.h"
+#include "data/data_channel.h"
 #include "data/data_web_page.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_unread_things.h"
+#include "history/view/history_view_deleted_archive_section.h"
+#include "history/view/history_view_element.h"
 #include "main/main_session.h"
-#include "mtproto/mtproto_rpc_sender.h"
+#include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_archive_manager.h"
+#include "wiredgram/wiredgram_expiring_media.h"
 
 #include <algorithm>
 #include <cstring>
@@ -76,6 +82,43 @@ void ApplyResurrectedPurges(
 			PurgeStaleUnreadTrackers(history, MsgId(rawId), topicRootId);
 		}
 	}
+}
+
+void CleanupLoadedHistoryArchiveItems(
+		not_null<Main::Session*> session,
+		not_null<History*> history) {
+	auto deletedIds = std::vector<FullMsgId>();
+	auto expiredIds = std::vector<FullMsgId>();
+	for (const auto &block : history->blocks) {
+		for (const auto &element : block->messages) {
+			const auto item = element->data();
+			if (item->isWiredGramDeleted()) {
+				deletedIds.push_back(item->fullId());
+			} else if (item->isWiredGramExpired()) {
+				expiredIds.push_back(item->fullId());
+			}
+		}
+	}
+	for (const auto &fullId : deletedIds) {
+		if (const auto item = session->data().message(fullId)) {
+			if (item->isWiredGramDeleted()) {
+				item->destroy();
+			}
+		}
+	}
+	for (const auto &fullId : expiredIds) {
+		if (const auto item = session->data().message(fullId)) {
+			if (item->isWiredGramExpired()) {
+				item->clearWiredGramExpired();
+				if (item->media() && item->media()->ttlSeconds() > 0) {
+					item->clearMediaAsExpired(true);
+				} else {
+					session->data().destroyMessageWithCacheCleanup(item);
+				}
+			}
+		}
+	}
+	history->forceFullResize();
 }
 
 } // namespace
@@ -636,6 +679,76 @@ bool ApplyDeletedReplyPseudoQuote(
 		.text = std::move(text.text),
 		.tags = TextUtilities::ConvertEntitiesToTextTags(text.entities),
 	};
+	return true;
+}
+
+void OpenViewDeletedViewer(
+		not_null<Window::SessionController*> controller,
+		not_null<PeerData*> peer,
+		MsgId topicRootId) {
+	controller->showSection(
+		std::make_shared<HistoryView::DeletedArchiveMemento>(
+			peer,
+			topicRootId));
+}
+
+void EraseArchivedMessages(
+		not_null<Main::Session*> session,
+		not_null<PeerData*> peer,
+		const std::vector<MsgId> &msgIds) {
+	auto &deleted = session->wiredgramDeletedArchive();
+	auto &expiring = session->wiredgramExpiringMedia();
+	const auto peerId = peer->id.value;
+	for (const auto msgId : msgIds) {
+		if (!IsServerMsgId(msgId)) {
+			continue;
+		}
+		deleted.permanentlyEraseMessage(peerId, msgId.bare);
+		if (expiring.hasEntry(peerId, msgId.bare)) {
+			expiring.burnMessage(peerId, msgId.bare);
+		}
+		if (const auto item = session->data().message(peer, msgId)) {
+			if (item->isWiredGramDeleted()) {
+				item->destroy();
+			}
+		}
+	}
+}
+
+bool ClearChatArchive(
+		not_null<Main::Session*> session,
+		not_null<PeerData*> peer) {
+	if (!session->wiredgramArchiveManager().clearChatArchive(peer->id.value)) {
+		return false;
+	}
+	if (const auto history = session->data().historyLoaded(peer)) {
+		CleanupLoadedHistoryArchiveItems(session, history);
+	}
+	return true;
+}
+
+bool ClearAllArchive(not_null<Main::Session*> session) {
+	if (!session->wiredgramArchiveManager().clearAllArchive()) {
+		return false;
+	}
+	auto histories = std::vector<not_null<History*>>();
+	const auto collect = [&](not_null<PeerData*> peer) {
+		if (const auto history = session->data().historyLoaded(peer)) {
+			histories.push_back(history);
+		}
+	};
+	session->data().enumerateUsers([&](not_null<UserData*> user) {
+		collect(user);
+	});
+	session->data().enumerateGroups([&](not_null<PeerData*> group) {
+		collect(group);
+	});
+	session->data().enumerateBroadcasts([&](not_null<ChannelData*> channel) {
+		collect(channel);
+	});
+	for (const auto &history : histories) {
+		CleanupLoadedHistoryArchiveItems(session, history);
+	}
 	return true;
 }
 

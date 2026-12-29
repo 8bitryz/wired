@@ -14,14 +14,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/sections/settings_wiredgram.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/boxes/single_choice_box.h"
+#include "ui/text/format_values.h"
 #include "ui/widgets/buttons.h"
 #include "ui/layers/generic_box.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/wrap/vertical_layout.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_archive_manager.h"
 #include "wiredgram/wiredgram_deleted_archive.h"
+#include "wiredgram/wiredgram_deleted_archive_bridge.h"
 #include "wiredgram/wiredgram_edit_history.h"
 #include "wiredgram/wiredgram_expiring_media.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
@@ -34,6 +38,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <rpl/distinct_until_changed.h>
 #include <rpl/filter.h>
 #include <rpl/map.h>
+#include <rpl/then.h>
 
 #include <array>
 
@@ -495,8 +500,8 @@ void EditEditedMark(
 void ChooseArchiveRetention(
 		not_null<Main::Session*> session,
 		Window::SessionController *controller) {
-	const auto values = std::array{ 0, 30, 90, 365 };
-	const auto current = session->wiredgramEditHistory().retentionDays();
+	const auto values = WiredGram::ArchiveManager::kRetentionOptionsDays;
+	const auto current = session->wiredgramArchiveManager().retentionDays();
 	auto initial = 0;
 	for (auto i = 0; i < int(values.size()); ++i) {
 		if (values[size_t(i)] == current) {
@@ -520,13 +525,36 @@ void ChooseArchiveRetention(
 					return;
 				}
 				const auto days = values[size_t(index)];
-				session->wiredgramEditHistory().setRetentionDays(days);
-				if (days > 0) {
-					session->wiredgramEditHistory().pruneExpired(
-						int64(base::unixtime::now()));
-				}
+				auto &manager = session->wiredgramArchiveManager();
+				manager.setRetentionDays(days);
+				manager.runRetentionPruning(int64(base::unixtime::now()));
 			},
 		});
+	});
+	if (controller) {
+		controller->show(std::move(box));
+	} else {
+		Ui::show(std::move(box));
+	}
+}
+
+void ConfirmClearAllArchive(
+		not_null<Main::Session*> session,
+		Window::SessionController *controller) {
+	auto box = Ui::MakeConfirmBox({
+		.text = tr::lng_settings_wiredgram_archive_clear_all_sure(),
+		.confirmed = [=](Fn<void()> close) {
+			const auto cleared = WiredGram::ClearAllArchive(session);
+			if (controller) {
+				controller->showToast(cleared
+					? tr::lng_settings_wiredgram_archive_clear_all_done(tr::now)
+					: tr::lng_wiredgram_archive_clear_failed(tr::now));
+			}
+			close();
+		},
+		.confirmText = tr::lng_box_delete(),
+		.confirmStyle = &st::attentionBoxButton,
+		.title = tr::lng_settings_wiredgram_archive_clear_all_title(),
 	});
 	if (controller) {
 		controller->show(std::move(box));
@@ -565,6 +593,7 @@ void BuildMessageArchiveSection(SectionBuilder &builder) {
 	const auto archive = &session->wiredgramDeletedArchive();
 	const auto editHistory = &session->wiredgramEditHistory();
 	const auto expiringMedia = &session->wiredgramExpiringMedia();
+	const auto archiveManager = &session->wiredgramArchiveManager();
 	builder.addSkip();
 	builder.addSubsectionTitle({
 		.id = u"wiredgram/privacy/message_archive"_q,
@@ -690,12 +719,53 @@ void BuildMessageArchiveSection(SectionBuilder &builder) {
 		.id = u"wiredgram/privacy/message_archive/retention"_q,
 		.title = tr::lng_settings_wiredgram_archive_retention(),
 		.st = &st::settingsButtonNoIcon,
-		.label = editHistory->retentionDaysValue(
+		.label = archiveManager->retentionDaysValue(
 		) | rpl::map([](int days) {
 			return FormatRetentionDays(days);
 		}),
 		.onClick = [=] { ChooseArchiveRetention(session, controller); },
 		.keywords = { u"archive"_q, u"retention"_q, u"days"_q, u"expire"_q },
+	});
+	builder.addButton({
+		.id = u"wiredgram/privacy/message_archive/storage"_q,
+		.title = tr::lng_settings_wiredgram_archive_storage(),
+		.st = &st::settingsButtonNoIcon,
+		.label = rpl::single(rpl::empty) | rpl::then(
+			archiveManager->archiveChanged()
+		) | rpl::map([=] {
+			const auto usage = archiveManager->storageUsage();
+			return Ui::FormatSizeText(usage ? usage.value.totalBytes() : 0);
+		}),
+		.onClick = [=] {
+			if (!controller) {
+				return;
+			}
+			const auto usage = archiveManager->storageUsage();
+			const auto dbBytes = usage ? usage.value.databaseBytes : int64(0);
+			const auto ttlBytes = usage ? usage.value.ttlMediaBytes : int64(0);
+			controller->showToast(
+				tr::lng_settings_wiredgram_archive_storage_details(
+					tr::now,
+					lt_db,
+					Ui::FormatSizeText(dbBytes),
+					lt_ttl,
+					Ui::FormatSizeText(ttlBytes)));
+		},
+		.keywords = {
+			u"archive"_q,
+			u"storage"_q,
+			u"usage"_q,
+			u"size"_q,
+			u"database"_q,
+			u"ttl"_q,
+		},
+	});
+	builder.addButton({
+		.id = u"wiredgram/privacy/message_archive/clear_all"_q,
+		.title = tr::lng_settings_wiredgram_archive_clear_all(),
+		.st = &st::settingsAttentionButton,
+		.onClick = [=] { ConfirmClearAllArchive(session, controller); },
+		.keywords = { u"archive"_q, u"clear"_q, u"delete"_q, u"wipe"_q },
 	});
 
 	builder.addSkip();

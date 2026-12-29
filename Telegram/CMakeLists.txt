@@ -1377,6 +1377,8 @@ PRIVATE
     history/view/history_view_pinned_bar.h
     history/view/history_view_pinned_section.cpp
     history/view/history_view_pinned_section.h
+    history/view/history_view_deleted_archive_section.cpp
+    history/view/history_view_deleted_archive_section.h
     history/view/history_view_edit_history_section.cpp
     history/view/history_view_edit_history_section.h
     history/view/history_view_pinned_tracker.cpp

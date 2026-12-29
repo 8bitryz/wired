@@ -192,6 +192,7 @@ public:
 		uint64 peerId,
 		int64 msgId);
 	[[nodiscard]] DbStatus deleteArchivedMessagesForPeer(uint64 peerId);
+	[[nodiscard]] DbStatus deleteAllArchivedMessages();
 	[[nodiscard]] DbResult<int> evictArchivedMessagesOlderThan(
 		int64 archivedBefore);
 	[[nodiscard]] DbResult<int> evictArchivedMessagesToLimit(int maxRows);
@@ -211,6 +212,7 @@ public:
 		uint64 peerId,
 		int64 msgId);
 	[[nodiscard]] DbStatus deleteEditRevisionsForPeer(uint64 peerId);
+	[[nodiscard]] DbStatus deleteAllEditRevisions();
 	[[nodiscard]] DbResult<int> evictEditRevisionsOlderThan(
 		int64 capturedBefore);
 	[[nodiscard]] DbResult<int> evictEditRevisionsToLimit(int maxRows);
@@ -285,13 +287,24 @@ public:
 	-> DbResult<std::vector<ExpiringMediaRecord>>;
 	[[nodiscard]] auto listAllExpiringMedia(int limit = 5000) const
 	-> DbResult<std::vector<ExpiringMediaRecord>>;
+	[[nodiscard]] auto listExpiringMediaPage(
+		std::optional<std::pair<uint64, int64>> afterKey,
+		int limit = 500) const
+	-> DbResult<std::vector<ExpiringMediaRecord>>;
+	[[nodiscard]] auto listExpiringMediaOlderThan(
+		int64 storedBefore,
+		int limit = 500) const
+	-> DbResult<std::vector<ExpiringMediaRecord>>;
 	[[nodiscard]] DbStatus deleteExpiringMedia(uint64 peerId, int64 msgId);
 	[[nodiscard]] DbStatus deleteExpiringMediaForPeer(uint64 peerId);
 	[[nodiscard]] DbStatus deleteAllExpiringMedia();
 	[[nodiscard]] DbResult<int64> totalExpiringMediaBytes() const;
 	[[nodiscard]] DbResult<int64> countExpiringMedia(
 		std::optional<uint64> peerId = std::nullopt) const;
+	[[nodiscard]] DbStatus reclaimSpace();
+	[[nodiscard]] int64 diskUsageBytes() const;
 
+	[[nodiscard]] static int64 DatabaseDiskUsageBytes(const QString &dbPath);
 	[[nodiscard]] static DbStatus RemoveFiles(const QString &dbPath);
 	[[nodiscard]] static DbStatus RemoveDomainDatabases(
 		const QString &tdataDir,

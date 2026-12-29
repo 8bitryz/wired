@@ -12,6 +12,8 @@ add_library(tdesktop::wiredgram_core ALIAS wiredgram_core)
 set(wiredgram_core_sources
     wiredgram/wiredgram_account_safety.cpp
     wiredgram/wiredgram_account_safety.h
+    wiredgram/wiredgram_archive_manager.cpp
+    wiredgram/wiredgram_archive_manager.h
     wiredgram/wiredgram_deleted_archive.cpp
     wiredgram/wiredgram_deleted_archive.h
     wiredgram/wiredgram_edit_history.cpp

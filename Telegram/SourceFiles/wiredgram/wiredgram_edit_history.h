@@ -200,6 +200,7 @@ public:
 	DbResult<int> pruneExpired(int64 nowSeconds);
 	DbStatus deleteRevisionsForMessage(uint64 peerId, int64 msgId);
 	DbStatus deleteRevisionsForPeer(uint64 peerId);
+	DbStatus deleteAllRevisions();
 	[[nodiscard]] DbResult<int64> countRevisions(
 		std::optional<uint64> peerId = std::nullopt,
 		std::optional<int64> msgId = std::nullopt) const;

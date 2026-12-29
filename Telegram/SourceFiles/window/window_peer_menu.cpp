@@ -132,6 +132,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_peer_menu_contact.h"
 #include "window/window_separate_id.h"
 #include "window/window_session_controller.h"
+#include "wiredgram/wiredgram_archive_manager.h"
+#include "wiredgram/wiredgram_deleted_archive_bridge.h"
 #include "wiredgram/wiredgram_ghost_mode.h"
 
 #include "styles/style_boxes.h"
@@ -315,6 +317,7 @@ private:
 	void addTogglePin();
 	void addToggleMuteSubmenu(bool addSeparator);
 	void addWiredGramPrivacySubmenu();
+	void addWiredGramArchiveActions();
 	void addSupportInfo();
 	void addInfo();
 	void addPostStory();
@@ -677,6 +680,56 @@ void Filler::addWiredGramPrivacySubmenu() {
 				tr::lng_context_wiredgram_privacy_typing_send(tr::now));
 		},
 	});
+}
+
+void Filler::addWiredGramArchiveActions() {
+	if (!_peer
+		|| _peer->isRepliesChat()
+		|| _peer->isVerifyCodes()) {
+		return;
+	}
+	const auto peer = _peer;
+	const auto controller = _controller;
+	const auto topicRootId = _topic ? _topic->rootId() : MsgId(0);
+	const auto &manager = peer->session().wiredgramArchiveManager();
+	if (manager.shouldShowViewDeleted(peer->id.value, peer->isBroadcast())) {
+		_addAction(
+			tr::lng_context_wiredgram_view_deleted(tr::now),
+			[=] {
+				WiredGram::OpenViewDeletedViewer(
+					controller,
+					peer,
+					topicRootId);
+			},
+			&st::menuIconArchive);
+	}
+	if (manager.hasArchiveForPeer(peer->id.value)) {
+		_addAction(PeerMenuCallback::Args{
+			.text = tr::lng_context_wiredgram_clear_chat_archive(tr::now),
+			.handler = [=] {
+				controller->show(Ui::MakeConfirmBox({
+					.text = tr::lng_wiredgram_clear_chat_archive_sure(
+						tr::now,
+						lt_chat,
+						peer->name()),
+					.confirmed = [=](Fn<void()> close) {
+						const auto cleared = WiredGram::ClearChatArchive(
+							&peer->session(),
+							peer);
+						controller->showToast(cleared
+							? tr::lng_wiredgram_clear_chat_archive_done(tr::now)
+							: tr::lng_wiredgram_archive_clear_failed(tr::now));
+						close();
+					},
+					.confirmText = tr::lng_box_delete(),
+					.confirmStyle = &st::attentionBoxButton,
+					.title = tr::lng_wiredgram_clear_chat_archive_title(),
+				}));
+			},
+			.icon = &st::menuIconDeleteAttention,
+			.isAttention = true,
+		});
+	}
 }
 
 void Filler::addSupportInfo() {
@@ -1989,6 +2042,7 @@ void Filler::fillChatsListActions() {
 	addBoostChat();
 	addVideoChat();
 	addExportChat();
+	addWiredGramArchiveActions();
 	_addAction(PeerMenuCallback::Args{ .isSeparator = true });
 	addReport();
 	if (_peer->asChannel()->amIn()) {
@@ -2038,6 +2092,7 @@ void Filler::fillContextMenuActions(Fn<void()> selectChat) {
 	}
 	addToggleMuteSubmenu(false);
 	addWiredGramPrivacySubmenu();
+	addWiredGramArchiveActions();
 	addToggleUnreadMark();
 	addToggleTopicClosed();
 	addToggleFolder();
@@ -2077,6 +2132,7 @@ void Filler::fillSearchResultMenuActions() {
 void Filler::fillHistoryActions() {
 	addToggleMuteSubmenu(true);
 	addWiredGramPrivacySubmenu();
+	addWiredGramArchiveActions();
 	addCreateTopic();
 	addInfo();
 	addViewAsTopics();
@@ -2124,6 +2180,7 @@ void Filler::fillProfileActions() {
 	addExportChat();
 	addToggleNoForwards();
 	addWiredGramPrivacySubmenu();
+	addWiredGramArchiveActions();
 	addToggleFolder();
 	addBlockUser();
 	addBanFromChannel();
@@ -2143,6 +2200,7 @@ void Filler::fillRepliesActions() {
 	addCreateTodoList();
 	if (_topic) {
 		addExportChat();
+		addWiredGramArchiveActions();
 	}
 	addToggleTopicClosed();
 	addDeleteTopic();

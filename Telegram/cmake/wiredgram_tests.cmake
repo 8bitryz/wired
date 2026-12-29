@@ -269,6 +269,13 @@ wiredgram_add_unit_test(test_wiredgram_account_safety
         wiredgram/tests/test_wiredgram_account_safety.cpp
 )
 
+wiredgram_add_unit_test(test_wiredgram_archive_manager
+    SOURCES
+        wiredgram/tests/test_wiredgram_archive_manager.cpp
+    EXTRA_LIBS
+        tdesktop::wiredgram_sqlite
+)
+
 wiredgram_add_unit_test(test_wiredgram_deleted_archive
     SOURCES
         wiredgram/tests/test_wiredgram_deleted_archive.cpp

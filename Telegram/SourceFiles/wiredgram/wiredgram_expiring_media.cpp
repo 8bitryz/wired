@@ -15,10 +15,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QIODevice>
 #include <QtCore/QRandomGenerator>
 #include <QtCore/QSaveFile>
+#include <QtCore/QSet>
 
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <unordered_set>
 
 namespace WiredGram {
 namespace {
@@ -27,7 +29,9 @@ constexpr auto kPayloadMagic = std::array<char, 4>{ 'W', 'G', 'T', '1' };
 constexpr auto kPayloadVersion = quint8(1);
 constexpr auto kBlobIdBytes = 16;
 constexpr auto kEvictionBatchLimit = 64;
+constexpr auto kOrphanScanPageSize = 512;
 constexpr auto kReloadIndexLimit = 50000;
+constexpr auto kSecondsPerDay = int64(86400);
 
 [[nodiscard]] bool IsValidBlobId(const QString &blobId) {
 	if (blobId.size() != kBlobIdBytes * 2) {
@@ -273,6 +277,22 @@ DbStatus ExpiringMediaArchive::RemoveDomainDirectories(
 		}
 	}
 	return {};
+}
+
+int64 ExpiringMediaArchive::DirectoryDiskUsageBytes(const QString &dirPath) {
+	if (dirPath.isEmpty()) {
+		return 0;
+	}
+	const auto dir = QDir(dirPath);
+	if (!dir.exists()) {
+		return 0;
+	}
+	auto total = int64(0);
+	const auto entries = dir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot);
+	for (const auto &info : entries) {
+		total += std::max(int64(0), int64(info.size()));
+	}
+	return total;
 }
 
 ExpiringMediaArchive::ExpiringMediaArchive(
@@ -785,6 +805,163 @@ DbStatus ExpiringMediaArchive::burnPeer(uint64 peerId) {
 	return status;
 }
 
+DbResult<int> ExpiringMediaArchive::pruneExpired(
+		int64 nowSeconds,
+		int retentionDays) {
+	if (retentionDays <= 0 || nowSeconds <= 0) {
+		return { {}, 0 };
+	}
+	if (!_database || !_database->isOpen()) {
+		return { { DbError::NotOpen, u"Archive database is not open"_q }, 0 };
+	}
+	const auto span = int64(retentionDays) * kSecondsPerDay;
+	const auto cutoff = (nowSeconds > span) ? (nowSeconds - span) : int64(0);
+	if (cutoff <= 0) {
+		return { {}, 0 };
+	}
+
+	auto removedCount = 0;
+	auto firstError = DbStatus();
+	auto failedKeys = std::unordered_set<Key, KeyHash>();
+	while (true) {
+		const auto batch = _database->listExpiringMediaOlderThan(
+			cutoff,
+			kEvictionBatchLimit + int(failedKeys.size()));
+		if (!batch) {
+			return { firstError.ok() ? batch.status : firstError, removedCount };
+		}
+		if (batch.value.empty()) {
+			break;
+		}
+		auto removedInBatch = 0;
+		for (const auto &row : batch.value) {
+			const auto key = Key{ row.peerId, row.msgId };
+			if (failedKeys.contains(key)) {
+				continue;
+			}
+			const auto parsed = DeserializeMetadataPayload(
+				row.payload,
+				row.peerId,
+				row.topicId,
+				row.msgId,
+				row.storedAt,
+				row.lastAccessedAt,
+				row.byteSize);
+			if (!parsed) {
+				if (firstError.ok()) {
+					firstError = {
+						DbError::DecryptionFailed,
+						u"Malformed expiring media metadata during pruning"_q,
+					};
+				}
+				failedKeys.insert(key);
+				continue;
+			}
+			if (!parsed->blobId.isEmpty() && !removeBlobFile(parsed->blobId)) {
+				if (firstError.ok()) {
+					firstError = {
+						DbError::IoError,
+						u"Failed to remove expired expiring media blob"_q,
+					};
+				}
+				failedKeys.insert(key);
+				continue;
+			}
+			const auto deleted = _database->deleteExpiringMedia(
+				row.peerId,
+				row.msgId);
+			if (!deleted) {
+				if (firstError.ok()) {
+					firstError = deleted;
+				}
+				failedKeys.insert(key);
+				continue;
+			}
+			_index.erase(key);
+			_entriesChanged.fire({ row.peerId, row.msgId });
+			++removedCount;
+			++removedInBatch;
+		}
+		if (removedInBatch == 0) {
+			break;
+		}
+	}
+	return { firstError, removedCount };
+}
+
+DbResult<int> ExpiringMediaArchive::pruneOrphanedFiles() const {
+	if (_storageDir.isEmpty()) {
+		return { {}, 0 };
+	}
+	const auto dir = QDir(_storageDir);
+	if (!dir.exists()) {
+		return { {}, 0 };
+	}
+	if (!_database || !_database->isOpen()) {
+		return { { DbError::NotOpen, u"Archive database is not open"_q }, 0 };
+	}
+	auto referenced = QSet<QString>();
+	auto cursor = std::optional<std::pair<uint64, int64>>();
+	while (true) {
+		const auto page = _database->listExpiringMediaPage(
+			cursor,
+			kOrphanScanPageSize);
+		if (!page) {
+			return { page.status, 0 };
+		}
+		if (page.value.empty()) {
+			break;
+		}
+		for (const auto &row : page.value) {
+			cursor = { row.peerId, row.msgId };
+			const auto parsed = DeserializeMetadataPayload(
+				row.payload,
+				row.peerId,
+				row.topicId,
+				row.msgId,
+				row.storedAt,
+				row.lastAccessedAt,
+				row.byteSize);
+			if (!parsed) {
+				return {
+					{
+						DbError::DecryptionFailed,
+						u"Malformed expiring media metadata; skipping orphan cleanup"_q,
+					},
+					0,
+				};
+			}
+			if (!parsed->blobId.isEmpty()) {
+				referenced.insert(parsed->blobId);
+			}
+		}
+		if (int(page.value.size()) < kOrphanScanPageSize) {
+			break;
+		}
+	}
+
+	auto removed = 0;
+	auto firstError = DbStatus();
+	const auto entries = dir.entryInfoList(
+		{ u"*.wgt"_q },
+		QDir::Files | QDir::NoDotAndDotDot);
+	for (const auto &info : entries) {
+		const auto stem = info.completeBaseName();
+		if (!referenced.contains(stem)) {
+			if (QFile::remove(info.absoluteFilePath())) {
+				++removed;
+			} else if (firstError.ok()) {
+				firstError = {
+					DbError::IoError,
+					u"Failed to remove orphaned TTL media file: "_q
+						+ info.absoluteFilePath(),
+				};
+			}
+		}
+	}
+	return { firstError, removed };
+}
+
 DbStatus ExpiringMediaArchive::wipeAll() {
 	auto previousKeys = cachedEntries();
 	_index.clear();
@@ -803,6 +980,10 @@ DbStatus ExpiringMediaArchive::wipeAll() {
 		_entriesChanged.fire_copy(key);
 	}
 	return result;
+}
+
+int64 ExpiringMediaArchive::diskUsageBytes() const {
+	return DirectoryDiskUsageBytes(_storageDir);
 }
 
 DbResult<int64> ExpiringMediaArchive::totalBytes() const {

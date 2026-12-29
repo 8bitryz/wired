@@ -563,6 +563,7 @@ DbResult<int> EditHistoryArchive::pruneExpired(int64 nowSeconds) {
 	const auto evicted = _database->evictEditRevisionsOlderThan(cutoff);
 	if (evicted && evicted.value > 0) {
 		invalidatePeerCache();
+		_revisionsChanged.fire({ 0, 0 });
 	}
 	return evicted;
 }
@@ -598,6 +599,18 @@ DbStatus EditHistoryArchive::deleteRevisionsForPeer(uint64 peerId) {
 	const auto status = _database->deleteEditRevisionsForPeer(peerId);
 	if (status) {
 		_revisionsChanged.fire({ peerId, 0 });
+	}
+	return status;
+}
+
+DbStatus EditHistoryArchive::deleteAllRevisions() {
+	invalidatePeerCache();
+	if (!_database || !_database->isOpen()) {
+		return {};
+	}
+	const auto status = _database->deleteAllEditRevisions();
+	if (status) {
+		_revisionsChanged.fire({ 0, 0 });
 	}
 	return status;
 }

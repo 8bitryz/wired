@@ -133,6 +133,7 @@ public:
 	[[nodiscard]] static DbStatus RemoveDomainDirectories(
 		const QString &tdataDir,
 		const QString &domainDataName);
+	[[nodiscard]] static int64 DirectoryDiskUsageBytes(const QString &dirPath);
 
 	explicit ExpiringMediaArchive(
 		Settings &settings,
@@ -193,8 +194,11 @@ public:
 
 	DbStatus burnMessage(uint64 peerId, int64 msgId);
 	DbStatus burnPeer(uint64 peerId);
+	DbResult<int> pruneExpired(int64 nowSeconds, int retentionDays);
+	DbResult<int> pruneOrphanedFiles() const;
 	DbStatus wipeAll();
 
+	[[nodiscard]] int64 diskUsageBytes() const;
 	[[nodiscard]] DbResult<int64> totalBytes() const;
 	[[nodiscard]] DbResult<int64> count(
 		std::optional<uint64> peerId = std::nullopt) const;

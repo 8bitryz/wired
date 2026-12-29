@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QByteArrayView>
 #include <QtCore/QString>
 
+#include <rpl/event_stream.h>
 #include <rpl/lifetime.h>
 #include <rpl/producer.h>
 #include <rpl/variable.h>
@@ -241,6 +242,7 @@ public:
 		RawMessageBuffer::kDefaultCapacity;
 	static constexpr auto kDeletedBubbleOpacity = 0.55;
 	static constexpr auto kFadeDurationMs = 200;
+	static constexpr auto kSecondsPerDay = int64(86400);
 
 	[[nodiscard]] static QString DefaultDeletedMark();
 	[[nodiscard]] static QString SaveDeletedMessagesKey();
@@ -248,6 +250,9 @@ public:
 	[[nodiscard]] static QString DeletedMarkKey();
 	[[nodiscard]] static QString FadeDeletedMessagesKey();
 	[[nodiscard]] static QString RetentionDaysKey();
+	[[nodiscard]] static int64 RetentionCutoff(
+		int64 nowSeconds,
+		int retentionDays);
 
 	[[nodiscard]] static QByteArray SerializeArchivedPayload(
 		const ArchivedDeletedMessage &message);
@@ -275,6 +280,21 @@ public:
 	[[nodiscard]] static QString FormatServiceDeletedHint(
 		const QString &serviceText,
 		const QString &deletedMark);
+	[[nodiscard]] static bool MatchesSearchQuery(
+		const ArchivedDeletedMessage &message,
+		const QString &query);
+	[[nodiscard]] static auto FilterMessagesByQuery(
+		const std::vector<ArchivedDeletedMessage> &messages,
+		const QString &query)
+	-> std::vector<ArchivedDeletedMessage>;
+	[[nodiscard]] static QString FormatMessagesForCopy(
+		const std::vector<ArchivedDeletedMessage> &messages,
+		const Fn<QString(int64)> &formatTimestamp = nullptr);
+	[[nodiscard]] static ArchiveText FormatMessagesForForward(
+		const std::vector<ArchivedDeletedMessage> &messages,
+		int32 boldEntityType,
+		int32 blockquoteEntityType,
+		const Fn<QString(int64)> &formatTimestamp = nullptr);
 
 	explicit DeletedMessageArchive(
 		Settings &settings,
@@ -311,7 +331,11 @@ public:
 	bool setFadeDeletedMessages(bool enabled);
 
 	[[nodiscard]] int retentionDays() const;
+	[[nodiscard]] rpl::producer<int> retentionDaysValue() const;
 	bool setRetentionDays(int days);
+
+	[[nodiscard]] auto messagesChanged() const
+	-> rpl::producer<std::pair<uint64, int64>>;
 
 	[[nodiscard]] bool shouldArchivePeer(ArchivePeerKind kind) const;
 	[[nodiscard]] bool shouldArchivePeer(bool isBroadcastChannel) const;
@@ -347,8 +371,18 @@ public:
 		int limit = 200,
 		bool ascending = true) const
 	-> DbResult<std::vector<ArchivedDeletedMessage>>;
+	[[nodiscard]] auto searchArchivedMessages(
+		uint64 peerId,
+		const QString &query,
+		std::optional<int64> topicId = std::nullopt,
+		int64 nowSeconds = 0,
+		int maxResults = 500,
+		bool ascending = true) const
+	-> DbResult<std::vector<ArchivedDeletedMessage>>;
+	DbResult<int> pruneExpired(int64 nowSeconds);
 	DbStatus permanentlyEraseMessage(uint64 peerId, int64 msgId);
 	DbStatus deleteArchivedMessagesForPeer(uint64 peerId);
+	DbStatus deleteAllArchivedMessages();
 	[[nodiscard]] DbResult<int64> countArchivedMessages(
 		std::optional<uint64> peerId = std::nullopt) const;
 
@@ -363,6 +397,7 @@ private:
 	GhostModePolicy *_privacyRules = nullptr;
 
 	rpl::variable<ArchiveSettings> _settingsState;
+	rpl::event_stream<std::pair<uint64, int64>> _messagesChanged;
 	RawMessageBuffer _buffer;
 	std::unordered_map<uint64, bool> _keepLocallyPeers;
 	rpl::lifetime _lifetime;

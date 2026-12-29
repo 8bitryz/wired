@@ -90,6 +90,7 @@ class Session;
 } // namespace Wallet
 
 namespace WiredGram {
+class ArchiveManager;
 class DeletedMessageArchive;
 class EditHistoryArchive;
 class ExpiringMediaArchive;
@@ -250,6 +251,10 @@ public:
 	-> WiredGram::ExpiringMediaArchive & {
 		return *_wiredgramExpiringMedia;
 	}
+	[[nodiscard]] auto wiredgramArchiveManager() const
+	-> WiredGram::ArchiveManager & {
+		return *_wiredgramArchiveManager;
+	}
 	[[nodiscard]] auto wiredgramHiddenParticipants() const
 	-> WiredGram::HiddenParticipantsStore & {
 		return *_wiredgramHiddenParticipants;
@@ -354,6 +359,8 @@ private:
 	const std::unique_ptr<WiredGram::EditHistoryArchive> _wiredgramEditHistory;
 	const std::unique_ptr<WiredGram::ExpiringMediaArchive>
 		_wiredgramExpiringMedia;
+	const std::unique_ptr<WiredGram::ArchiveManager>
+		_wiredgramArchiveManager;
 	const std::unique_ptr<WiredGram::SqlHiddenParticipantsPersistence>
 		_wiredgramHiddenParticipantsPersistence;
 	const std::unique_ptr<WiredGram::HiddenParticipantsStore>
@@ -413,6 +420,7 @@ private:
 	base::flat_set<not_null<Window::SessionController*>> _windows;
 	rpl::event_stream<> _windowAdded;
 	base::Timer _saveSettingsTimer;
+	base::Timer _wiredgramArchivePruneTimer;
 
 	rpl::variable<FreezeInfo> _frozen;
 

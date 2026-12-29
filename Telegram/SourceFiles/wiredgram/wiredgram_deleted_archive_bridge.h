@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 class History;
 class HistoryItem;
+class PeerData;
 struct TextWithTags;
 
 namespace Api {
@@ -30,6 +31,10 @@ struct SendAction;
 namespace Main {
 class Session;
 } // namespace Main
+
+namespace Window {
+class SessionController;
+} // namespace Window
 
 namespace WiredGram {
 
@@ -92,5 +97,21 @@ bool ApplyDeletedReplyPseudoQuote(
 	not_null<Main::Session*> session,
 	Api::SendAction &action,
 	TextWithTags &textWithTags);
+
+void OpenViewDeletedViewer(
+	not_null<Window::SessionController*> controller,
+	not_null<PeerData*> peer,
+	MsgId topicRootId = 0);
+
+void EraseArchivedMessages(
+	not_null<Main::Session*> session,
+	not_null<PeerData*> peer,
+	const std::vector<MsgId> &msgIds);
+
+[[nodiscard]] bool ClearChatArchive(
+	not_null<Main::Session*> session,
+	not_null<PeerData*> peer);
+
+[[nodiscard]] bool ClearAllArchive(not_null<Main::Session*> session);
 
 } // namespace WiredGram
