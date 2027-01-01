@@ -40,11 +40,16 @@ jobs:
           API_ID: ${{ secrets.TDESKTOP_API_ID }}
           API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
         run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth
           mkdir -p "$RUNNER_TEMP/wiredgram-ccache"
+          xvfb-run -a bash -eu <<'BUILD'
           docker run --rm -u "$(id -u)" -v "$PWD:/usr/src/tdesktop" -w /usr/src/tdesktop \
             -v "$RUNNER_TEMP/wiredgram-ccache:/var/cache/ccache" \
             -e CCACHE_SLOPPINESS=pch_defines,time_macros -e CCACHE_MAXSIZE=3G \
-            -e CONFIG -e API_ID -e API_HASH -e CMAKE_BUILD_PARALLEL_LEVEL=3 -e QT_QPA_PLATFORM=offscreen \
+            --hostname "$(hostname)" -e DISPLAY -e XAUTHORITY=/tmp/Xauthority \
+            -v "$XAUTHORITY:/tmp/Xauthority:ro" -v /tmp/.X11-unix:/tmp/.X11-unix:ro \
+            -e CONFIG -e API_ID -e API_HASH -e CMAKE_BUILD_PARALLEL_LEVEL=3 -e QT_QPA_PLATFORM=xcb \
             ghcr.io/telegramdesktop/tdesktop/centos_env@sha256:f5aed321d3f7ec48c778e4c8005c48aa8534ed5caf9fef42cd7f8b0a9fd99d27 env -u CCACHE_DISABLE bash -ec '
               export CFLAGS="$CFLAGS -fpch-preprocess"
               export CXXFLAGS="$CXXFLAGS -fpch-preprocess"
@@ -64,6 +69,7 @@ jobs:
               test -x "out/$CONFIG/WiredGram"
               strip -o out/WiredGram "out/$CONFIG/WiredGram"
             '
+          BUILD
       - name: Save compiler cache even after a compilation failure
         if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.compiler.outcome == 'success'
         uses: actions/cache/save@v6
@@ -73,8 +79,6 @@ jobs:
       - name: Run Material You in a disposable profile
         if: env.CONFIG == 'Debug'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth
           profile=$(mktemp -d)
           touch "$profile/testing"
           export WIREDGRAM_TEST_MATERIAL_YOU=1 TDESKTOP_TEST_EVIDENCE_DIR="$profile/evidence"
