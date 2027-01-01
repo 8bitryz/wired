@@ -131,13 +131,16 @@ jobs:
           arch: x64
           sdk: 10.0.26100.0
           toolset: '14.44'
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: libraries
         with:
           path: |
             Libraries/win64
             ThirdParty
           key: win64-${{ env.WIREDGRAM_CONFIG }}-${{ hashFiles('wired/Telegram/build/prepare/prepare.py') }}
       - name: Prepare Windows libraries
+        env:
+          SKIP_DUMPSYMS: "1"
         shell: cmd
         run: |
           git config --global user.name WiredGram
@@ -147,6 +150,17 @@ jobs:
           set OPT=
           if "%WIREDGRAM_CONFIG%"=="Debug" set OPT=skip-release
           call wired\Telegram\build\prepare\win.bat %OPT% silent
+      - name: Prune Windows build intermediates
+        shell: bash
+        run: bash "wired/Telegram/build/libraries_prune.sh" "Libraries/win64" tdesktop_rust/out -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
+
+      - uses: actions/cache/save@v6
+        if: steps.libraries.outputs.cache-hit != 'true'
+        with:
+          path: |
+            Libraries/win64
+            ThirdParty
+          key: ${{ steps.libraries.outputs.cache-primary-key }}
       - name: Build Windows x64
         working-directory: wired
         shell: cmd
