@@ -2,8 +2,8 @@
 
 The [WiredGram workflow](https://github.com/8bitryz/wired/actions/workflows/wiredgram.yml)
 runs on pushes to main, pull requests and manual dispatch. The main repository
-tracks the lib_lottie fork on the independent deps/lib_lottie branch. Keep
-that branch reachable when updating the submodule pin.
+tracks the codegen, lib_ui and lib_lottie forks on matching deps/<name> branches. Keep
+these branches reachable when updating the submodule pins.
 
 ## Publishing
 
