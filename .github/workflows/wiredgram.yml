@@ -1,0 +1,192 @@
+name: WiredGram
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wiredgram-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.credentials.outputs.publish }}
+    steps:
+      - id: credentials
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          API_ID: ${{ secrets.TDESKTOP_API_ID }}
+          API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
+        run: |
+          if [[ "$API_ID" =~ ^[1-9][0-9]*$ && "$API_ID" != 17349 && "$API_HASH" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "publish=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Set TDESKTOP_API_ID and TDESKTOP_API_HASH and rerun via workflow_dispatch to publish. Running Debug checks only."
+          fi
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Test core, branding and Solar
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src -e QT_QPA_PLATFORM=offscreen debian:trixie bash -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends cmake ninja-build g++ qt6-base-dev qt6-svg-dev zlib1g-dev python3 librsvg2-bin libcairo2
+            python3 Telegram/build/wiredgram/generate_icons.py --check
+            python3 Telegram/build/wiredgram/package_solar_icon_pack.py --check
+            python3 Telegram/build/wiredgram/test_branding_assets.py -v
+            python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
+            cmake -S Telegram/SourceFiles/wiredgram/tests -B /tmp/tests -G Ninja -DCMAKE_BUILD_TYPE=Debug
+            python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
+            cmake --build /tmp/tests --target wiredgram_tests -j 3
+            ctest --test-dir /tmp/tests --output-on-failure
+          '
+
+  linux:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      CONFIG: ${{ needs.checks.outputs.publish == 'yes' && 'Release' || 'Debug' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6
+        with:
+          tool-cache: false
+      - name: Build Linux x86_64
+        env:
+          API_ID: ${{ secrets.TDESKTOP_API_ID }}
+          API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
+        run: |
+          docker run --rm -u "$(id -u)" -v "$PWD:/usr/src/tdesktop" -w /usr/src/tdesktop \
+            -e CONFIG -e API_ID -e API_HASH -e CMAKE_BUILD_PARALLEL_LEVEL=3 -e QT_QPA_PLATFORM=offscreen \
+            ghcr.io/telegramdesktop/tdesktop/centos_env@sha256:f5aed321d3f7ec48c778e4c8005c48aa8534ed5caf9fef42cd7f8b0a9fd99d27 bash -ec '
+              if [[ "$CONFIG" == Release ]]; then
+                args=(-DTDESKTOP_API_TEST=OFF "-DTDESKTOP_API_ID=$API_ID" "-DTDESKTOP_API_HASH=$API_HASH")
+              else
+                args=(-DTDESKTOP_API_TEST=ON -DCMAKE_CXX_FLAGS_DEBUG=-O0 -DCMAKE_C_FLAGS_DEBUG=-O0 -DWIREDGRAM_TEST_MATERIAL_YOU=ON)
+              fi
+              python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
+              Telegram/configure.sh -D CMAKE_CONFIGURATION_TYPES="$CONFIG" -D CMAKE_BUILD_TYPE="$CONFIG" \
+                -D DESKTOP_APP_ENABLE_LTO=OFF -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON "${args[@]}"
+              python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
+              cmake --build out --config "$CONFIG" --target Telegram run_wiredgram_tests
+              test -x "out/$CONFIG/WiredGram"
+              strip -o out/WiredGram "out/$CONFIG/WiredGram"
+            '
+      - name: Run Material You in a disposable profile
+        if: env.CONFIG == 'Debug'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth
+          profile=$(mktemp -d)
+          touch "$profile/testing"
+          export WIREDGRAM_TEST_MATERIAL_YOU=1 TDESKTOP_TEST_EVIDENCE_DIR="$profile/evidence"
+          timeout 120 xvfb-run -a out/WiredGram -many -workdir "$profile" -testagent
+          cat "$profile/evidence/test_log.txt"
+          grep -F 'SCENARIO_RESULT: PASS (failures: 0)' "$profile/evidence/test_log.txt"
+      - name: Package Linux archive and Flatpak
+        if: env.CONFIG == 'Release'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak
+          mkdir dist
+          tar -cJf dist/WiredGram-linux-x86_64.tar.xz -C out WiredGram
+          bash Telegram/build/wiredgram/flatpak.sh out/WiredGram dist/WiredGram-x86_64.flatpak
+      - uses: actions/upload-artifact@v7
+        if: env.CONFIG == 'Release'
+        with:
+          name: linux
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    needs: checks
+    runs-on: windows-latest
+    timeout-minutes: 360
+    env:
+      CONFIG: ${{ needs.checks.outputs.publish == 'yes' && 'Release' || 'Debug' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: wired
+          submodules: recursive
+          persist-credentials: false
+      - uses: Eden-CI/msvc-dev-cmd@1bd71f95d6f3d1b2b3395b335cc63bcdc90cf223
+        with:
+          arch: x64
+          sdk: 10.0.26100.0
+          toolset: '14.44'
+      - uses: actions/cache@v6
+        with:
+          path: |
+            Libraries/win64
+            ThirdParty
+          key: win64-${{ env.CONFIG }}-${{ hashFiles('wired/Telegram/build/prepare/prepare.py') }}
+      - name: Prepare Windows libraries
+        shell: cmd
+        run: |
+          git config --global user.name WiredGram
+          git config --global user.email actions@users.noreply.github.com
+          if not exist Libraries mkdir Libraries
+          set CARGO_INCREMENTAL=0
+          set OPT=
+          if "%CONFIG%"=="Debug" set OPT=skip-release
+          call wired\Telegram\build\prepare\win.bat %OPT% silent
+      - name: Build Windows x64
+        working-directory: wired
+        shell: cmd
+        env:
+          API_ID: ${{ secrets.TDESKTOP_API_ID }}
+          API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
+        run: |
+          @echo off
+          set API=-D TDESKTOP_API_TEST=ON
+          if "%CONFIG%"=="Release" set API=-D TDESKTOP_API_TEST=OFF -D TDESKTOP_API_ID=%API_ID% -D TDESKTOP_API_HASH=%API_HASH%
+          python .agents\skills\process-inbox\scripts\workspace.py build-wait
+          call Telegram\configure.bat x64 %API% -D CMAKE_CONFIGURATION_TYPES=%CONFIG% -D DESKTOP_APP_ENABLE_LTO=OFF -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= || exit /b 1
+          python .agents\skills\process-inbox\scripts\workspace.py build-wait
+          cmake --build out --config %CONFIG% --target Telegram --parallel 3 || exit /b 1
+          if not exist out\%CONFIG%\WiredGram.exe exit /b 1
+      - if: env.CONFIG == 'Release'
+        run: Compress-Archive wired/out/Release/WiredGram.exe WiredGram-windows-x64.zip
+      - uses: actions/upload-artifact@v7
+        if: env.CONFIG == 'Release'
+        with:
+          name: windows
+          path: WiredGram-windows-x64.zip
+          if-no-files-found: error
+
+  release:
+    needs: [checks, linux, windows]
+    if: needs.checks.outputs.publish == 'yes'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish binaries and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(awk '$1 == "AppVersionStr" {print $2}' Telegram/build/version)
+          test -n "$version"
+          cd dist
+          sha256sum WiredGram-linux-x86_64.tar.xz WiredGram-x86_64.flatpak WiredGram-windows-x64.zip > SHA256SUMS
+          gh release create "v$version.$GITHUB_RUN_NUMBER" ./* --target "$GITHUB_SHA" \
+            --title "WiredGram $version (build $GITHUB_RUN_NUMBER)" --generate-notes

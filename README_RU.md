@@ -44,7 +44,7 @@ wiredgram хранит все изменения в виде чистых, не�
 WiredGram собирается по стандартной [инструкции сборки Telegram Desktop](https://github.com/telegramdesktop/tdesktop#build-instructions) ([Linux](docs/building-linux.md), [Windows](docs/building-win.md), [macOS](docs/building-mac.md)) и не требует сторонних сервисов.
 
 ```bash
-git clone --recursive https://gitlab.com/8888moe/wiredgram.git wiredgram
+git clone --recursive https://github.com/8bitryz/wired.git wiredgram
 cd wiredgram
 # далее следуйте инструкции сборки для Linux / Windows / macOS
 ```
