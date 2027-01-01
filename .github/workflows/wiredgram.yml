@@ -50,140 +50,21 @@ jobs:
 
   linux:
     needs: checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    env:
-      CONFIG: ${{ needs.checks.outputs.publish == 'yes' && 'Release' || 'Debug' }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6
-        with:
-          tool-cache: false
-      - name: Build Linux x86_64
-        env:
-          API_ID: ${{ secrets.TDESKTOP_API_ID }}
-          API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
-        run: |
-          docker run --rm -u "$(id -u)" -v "$PWD:/usr/src/tdesktop" -w /usr/src/tdesktop \
-            -e CONFIG -e API_ID -e API_HASH -e CMAKE_BUILD_PARALLEL_LEVEL=3 -e QT_QPA_PLATFORM=offscreen \
-            ghcr.io/telegramdesktop/tdesktop/centos_env@sha256:f5aed321d3f7ec48c778e4c8005c48aa8534ed5caf9fef42cd7f8b0a9fd99d27 bash -ec '
-              if [[ "$CONFIG" == Release ]]; then
-                args=(-DTDESKTOP_API_TEST=OFF "-DTDESKTOP_API_ID=$API_ID" "-DTDESKTOP_API_HASH=$API_HASH")
-              else
-                args=(-DTDESKTOP_API_TEST=ON -DCMAKE_CXX_FLAGS_DEBUG=-O0 -DCMAKE_C_FLAGS_DEBUG=-O0 -DWIREDGRAM_TEST_MATERIAL_YOU=ON)
-              fi
-              python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
-              Telegram/configure.sh -D CMAKE_CONFIGURATION_TYPES="$CONFIG" -D CMAKE_BUILD_TYPE="$CONFIG" \
-                -D DESKTOP_APP_ENABLE_LTO=OFF -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON "${args[@]}"
-              python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
-              cmake --build out --config "$CONFIG" --target Telegram run_wiredgram_tests
-              test -x "out/$CONFIG/WiredGram"
-              strip -o out/WiredGram "out/$CONFIG/WiredGram"
-            '
-      - name: Run Material You in a disposable profile
-        if: env.CONFIG == 'Debug'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth
-          profile=$(mktemp -d)
-          touch "$profile/testing"
-          export WIREDGRAM_TEST_MATERIAL_YOU=1 TDESKTOP_TEST_EVIDENCE_DIR="$profile/evidence"
-          timeout 120 xvfb-run -a out/WiredGram -many -workdir "$profile" -testagent
-          cat "$profile/evidence/test_log.txt"
-          grep -F 'SCENARIO_RESULT: PASS (failures: 0)' "$profile/evidence/test_log.txt"
-      - name: Package Linux archive and Flatpak
-        if: env.CONFIG == 'Release'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak
-          mkdir dist
-          tar -cJf dist/WiredGram-linux-x86_64.tar.xz -C out WiredGram
-          bash Telegram/build/wiredgram/flatpak.sh out/WiredGram dist/WiredGram-x86_64.flatpak
-      - uses: actions/upload-artifact@v7
-        if: env.CONFIG == 'Release'
-        with:
-          name: linux
-          path: dist/*
-          if-no-files-found: error
+    uses: ./.github/workflows/linux.yml
+    with:
+      publish: ${{ needs.checks.outputs.publish == 'yes' }}
+    secrets:
+      TDESKTOP_API_ID: ${{ secrets.TDESKTOP_API_ID }}
+      TDESKTOP_API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
 
   windows:
     needs: checks
-    runs-on: windows-latest
-    timeout-minutes: 360
-    env:
-      WIREDGRAM_CONFIG: ${{ needs.checks.outputs.publish == 'yes' && 'Release' || 'Debug' }}
-    steps:
-      - name: Make room for Qt and native libraries on the hosted runner
-        run: |
-          git config --global core.longpaths true
-          Remove-Item C:\Android\android-sdk, C:\ghcup, C:\vcpkg, C:\Miniconda, C:\msys64 -Recurse -Force -ErrorAction SilentlyContinue
-          Get-PSDrive C
-      - uses: actions/checkout@v7
-        with:
-          path: wired
-          submodules: recursive
-          persist-credentials: false
-      - uses: Eden-CI/msvc-dev-cmd@1bd71f95d6f3d1b2b3395b335cc63bcdc90cf223
-        with:
-          arch: x64
-          sdk: 10.0.26100.0
-          toolset: '14.44'
-      - uses: actions/cache/restore@v6
-        id: libraries
-        with:
-          path: |
-            Libraries/win64
-            ThirdParty
-          key: win64-${{ env.WIREDGRAM_CONFIG }}-${{ hashFiles('wired/Telegram/build/prepare/prepare.py') }}
-      - name: Prepare Windows libraries
-        env:
-          SKIP_DUMPSYMS: "1"
-        shell: cmd
-        run: |
-          git config --global user.name WiredGram
-          git config --global user.email actions@users.noreply.github.com
-          if not exist Libraries mkdir Libraries
-          set CARGO_INCREMENTAL=0
-          set OPT=
-          if "%WIREDGRAM_CONFIG%"=="Debug" set OPT=skip-release
-          call wired\Telegram\build\prepare\win.bat %OPT% silent
-      - name: Prune Windows build intermediates
-        shell: bash
-        run: bash "wired/Telegram/build/libraries_prune.sh" "Libraries/win64" tdesktop_rust/out -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
-
-      - uses: actions/cache/save@v6
-        if: steps.libraries.outputs.cache-hit != 'true'
-        with:
-          path: |
-            Libraries/win64
-            ThirdParty
-          key: ${{ steps.libraries.outputs.cache-primary-key }}
-      - name: Build Windows x64
-        working-directory: wired
-        shell: cmd
-        env:
-          API_ID: ${{ secrets.TDESKTOP_API_ID }}
-          API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
-        run: |
-          @echo off
-          set API=-D TDESKTOP_API_TEST=ON
-          if "%WIREDGRAM_CONFIG%"=="Release" set API=-D TDESKTOP_API_TEST=OFF -D TDESKTOP_API_ID=%API_ID% -D TDESKTOP_API_HASH=%API_HASH%
-          python .agents\skills\process-inbox\scripts\workspace.py build-wait
-          call Telegram\configure.bat x64 %API% -D CMAKE_CONFIGURATION_TYPES=%WIREDGRAM_CONFIG% -D DESKTOP_APP_ENABLE_LTO=OFF -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= || exit /b 1
-          python .agents\skills\process-inbox\scripts\workspace.py build-wait
-          cmake --build out --config %WIREDGRAM_CONFIG% --target Telegram --parallel 3 || exit /b 1
-          if not exist out\%WIREDGRAM_CONFIG%\WiredGram.exe exit /b 1
-      - if: env.WIREDGRAM_CONFIG == 'Release'
-        run: Compress-Archive wired/out/Release/WiredGram.exe WiredGram-windows-x64.zip
-      - uses: actions/upload-artifact@v7
-        if: env.WIREDGRAM_CONFIG == 'Release'
-        with:
-          name: windows
-          path: WiredGram-windows-x64.zip
-          if-no-files-found: error
+    uses: ./.github/workflows/win.yml
+    with:
+      publish: ${{ needs.checks.outputs.publish == 'yes' }}
+    secrets:
+      TDESKTOP_API_ID: ${{ secrets.TDESKTOP_API_ID }}
+      TDESKTOP_API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
 
   release:
     needs: [checks, linux, windows]

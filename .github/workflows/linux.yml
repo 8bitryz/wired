@@ -1,0 +1,97 @@
+name: WiredGram Linux x64
+on:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        required: true
+    secrets:
+      TDESKTOP_API_ID:
+        required: false
+      TDESKTOP_API_HASH:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      CONFIG: ${{ inputs.publish && 'Release' || 'Debug' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6
+        with:
+          tool-cache: false
+      - name: Restore compiler cache
+        id: compiler
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/wiredgram-ccache
+          key: linux-${{ env.CONFIG }}-ccache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: linux-${{ env.CONFIG }}-ccache-
+      - name: Build Linux x86_64
+        env:
+          API_ID: ${{ secrets.TDESKTOP_API_ID }}
+          API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/wiredgram-ccache"
+          docker run --rm -u "$(id -u)" -v "$PWD:/usr/src/tdesktop" -w /usr/src/tdesktop \
+            -v "$RUNNER_TEMP/wiredgram-ccache:/var/cache/ccache" \
+            -e CCACHE_SLOPPINESS=pch_defines,time_macros -e CCACHE_MAXSIZE=3G \
+            -e CONFIG -e API_ID -e API_HASH -e CMAKE_BUILD_PARALLEL_LEVEL=3 -e QT_QPA_PLATFORM=offscreen \
+            ghcr.io/telegramdesktop/tdesktop/centos_env@sha256:f5aed321d3f7ec48c778e4c8005c48aa8534ed5caf9fef42cd7f8b0a9fd99d27 env -u CCACHE_DISABLE bash -ec '
+              export CFLAGS="$CFLAGS -fpch-preprocess"
+              export CXXFLAGS="$CXXFLAGS -fpch-preprocess"
+              if [[ "$CONFIG" == Release ]]; then
+                args=(-DTDESKTOP_API_TEST=OFF "-DTDESKTOP_API_ID=$API_ID" "-DTDESKTOP_API_HASH=$API_HASH")
+              else
+                args=(-DTDESKTOP_API_TEST=ON -DCMAKE_CXX_FLAGS_DEBUG=-O0 -DCMAKE_C_FLAGS_DEBUG=-O0 -DWIREDGRAM_TEST_MATERIAL_YOU=ON)
+              fi
+              python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
+              Telegram/configure.sh -D CMAKE_CONFIGURATION_TYPES="$CONFIG" -D CMAKE_BUILD_TYPE="$CONFIG" \
+                -D DESKTOP_APP_ENABLE_LTO=OFF -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON "${args[@]}"
+              python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
+              cmake --build out --config "$CONFIG" --target run_wiredgram_tests
+              python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
+              cmake --build out --config "$CONFIG" --target Telegram
+              ccache --show-stats
+              test -x "out/$CONFIG/WiredGram"
+              strip -o out/WiredGram "out/$CONFIG/WiredGram"
+            '
+      - name: Save compiler cache even after a compilation failure
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.compiler.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/wiredgram-ccache
+          key: ${{ steps.compiler.outputs.cache-primary-key }}
+      - name: Run Material You in a disposable profile
+        if: env.CONFIG == 'Debug'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth
+          profile=$(mktemp -d)
+          touch "$profile/testing"
+          export WIREDGRAM_TEST_MATERIAL_YOU=1 TDESKTOP_TEST_EVIDENCE_DIR="$profile/evidence"
+          timeout 120 xvfb-run -a out/WiredGram -many -workdir "$profile" -testagent
+          cat "$profile/evidence/test_log.txt"
+          grep -F 'SCENARIO_RESULT: PASS (failures: 0)' "$profile/evidence/test_log.txt"
+      - name: Package Linux archive and Flatpak
+        if: env.CONFIG == 'Release'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak
+          mkdir dist
+          tar -cJf dist/WiredGram-linux-x86_64.tar.xz -C out WiredGram
+          bash Telegram/build/wiredgram/flatpak.sh out/WiredGram dist/WiredGram-x86_64.flatpak
+      - uses: actions/upload-artifact@v7
+        if: env.CONFIG == 'Release'
+        with:
+          name: linux
+          path: dist/*
+          if-no-files-found: error
