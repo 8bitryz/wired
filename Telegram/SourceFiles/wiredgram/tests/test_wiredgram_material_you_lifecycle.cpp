@@ -124,6 +124,32 @@ const std::vector<bool> &FakeThemeHost::restoredPolarities() const {
 	return _restoredPolarities;
 }
 
+[[nodiscard]] QString CheckThemeAndWallpaperPrecedence() {
+	const auto stock = ThemeOrigin{ .embeddedPath = true };
+	const auto local = ThemeOrigin{ .embeddedPath = false };
+	const auto cloud = ThemeOrigin{ .embeddedPath = true, .cloud = true };
+	return FirstFailure({
+		ExpectTrue("stock theme keeps dynamic colors", !stock.external()),
+		ExpectTrue("local import takes precedence", local.external()),
+		ExpectTrue("cloud id takes precedence over path", cloud.external()),
+		ExpectTrue(
+			"default wallpaper gets tint",
+			stock.usesEmbeddedPaper(true, false)),
+		ExpectTrue(
+			"stock theme wallpaper gets tint",
+			stock.usesEmbeddedPaper(false, true)),
+		ExpectTrue(
+			"customized wallpaper stays untouched",
+			!stock.usesEmbeddedPaper(false, false)),
+		ExpectTrue(
+			"local theme wallpaper stays untouched",
+			!local.usesEmbeddedPaper(false, true)),
+		ExpectTrue(
+			"cloud theme wallpaper stays untouched",
+			!cloud.usesEmbeddedPaper(false, true)),
+	});
+}
+
 [[nodiscard]] QString CheckStartupDisabledNoop() {
 	auto settings = Settings();
 	auto fakeProvider = std::make_unique<FakeOsAppearanceProvider>(
@@ -507,6 +533,10 @@ const std::vector<bool> &FakeThemeHost::restoredPolarities() const {
 
 int main() {
 	return Test::NamedChecks::Run({
+		{
+			"material-you-lifecycle.theme-and-wallpaper-precedence",
+			CheckThemeAndWallpaperPrecedence,
+		},
 		{
 			"material-you-lifecycle.startup-disabled-noop",
 			CheckStartupDisabledNoop,

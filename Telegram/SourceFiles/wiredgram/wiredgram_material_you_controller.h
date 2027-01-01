@@ -21,6 +21,21 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace WiredGram::MaterialYou {
 
+struct ThemeOrigin {
+	bool embeddedPath = false;
+	bool cloud = false;
+
+	[[nodiscard]] bool external() const {
+		return cloud || !embeddedPath;
+	}
+
+	[[nodiscard]] bool usesEmbeddedPaper(
+			bool unmodifiedDefault,
+			bool fromTheme) const {
+		return unmodifiedDefault || (fromTheme && !external());
+	}
+};
+
 class ThemeHost {
 public:
 	virtual ~ThemeHost() = default;

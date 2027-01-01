@@ -54,6 +54,7 @@ should call.
 | [test_box_button](test_box_button.md) | API | Resolve and click shell footer buttons |
 | [test_ink](test_ink.md) | API | Painted bands, ink, colour and contrast, glyph cores on flat and gradient grounds, isolated glyph bounds |
 | [test_style](test_style.md) | API | Settled palette samples and baseline checks |
+| [test_material_you](test_material_you.md) | Scenario | Exercise dynamic colors, chat wallpapers and explicit theme selection in a disposable profile |
 | [test_palette](test_palette.md) | API | Switch and restore palettes while respecting system following |
 | [test_panel](test_panel.md) | API | Separate-panel discovery, show-cache readiness and typed fixture sizing |
 | [test_menu](test_menu.md) | API | Same-turn menu readings and their later-turn retake, text commands, keyboard activation by accessible row name in a popup or a dropdown menu, and captures that wait for the show animation's final frame; the capture self-test decides its opening-turn grab row and its final-frame row on the menu's own show state |

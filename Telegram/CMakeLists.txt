@@ -3020,6 +3020,11 @@ else()
     )
 endif()
 
+option(WIREDGRAM_TEST_MATERIAL_YOU "Include the Material You testagent scenario" OFF)
+if (WIREDGRAM_TEST_MATERIAL_YOU)
+    target_sources(Telegram PRIVATE ${src_loc}/test/test_material_you.cpp)
+endif()
+
 if (TDESKTOP_L10N_CAPTURE)
     include(${TDESKTOP_L10N_CAPTURE}/capture.cmake)
 endif()

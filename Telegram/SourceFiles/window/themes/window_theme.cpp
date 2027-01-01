@@ -66,6 +66,14 @@ struct Applying {
 base::NeverFreedPointer<ChatBackground> GlobalBackground;
 Applying GlobalApplying;
 
+[[nodiscard]] WiredGram::MaterialYou::ThemeOrigin OriginOf(
+		const Object &object) {
+	return {
+		.embeddedPath = IsEmbeddedTheme(object.pathAbsolute),
+		.cloud = (object.cloud.id != 0),
+	};
+}
+
 inline bool AreTestingTheme() {
 	return !GlobalApplying.paletteForRevert.isEmpty();
 }
@@ -1114,11 +1122,10 @@ void ChatBackground::restoreAdjustableColors() {
 }
 
 bool ChatBackground::usesEmbeddedPaper() const {
-	return Data::IsDefaultWallPaper(_paper)
-		? (_paper.key() == Data::DefaultWallPaper().key())
-		: (Data::IsThemeWallPaper(_paper)
-			&& IsEmbeddedTheme(_themeObject.pathAbsolute)
-			&& !_themeObject.cloud.id);
+	return OriginOf(_themeObject).usesEmbeddedPaper(
+		Data::IsDefaultWallPaper(_paper)
+			&& (_paper.key() == Data::DefaultWallPaper().key()),
+		Data::IsThemeWallPaper(_paper));
 }
 
 void ChatBackground::applyMaterialYouAdjustableColors() {
@@ -1246,6 +1253,10 @@ void ChatBackground::applyDefaultThemeAccentColorizer() {
 }
 
 void ChatBackground::keepApplied(const Object &object, bool write) {
+	if (write && OriginOf(object).external()) {
+		Core::App().materialYou().disableForExternalTheme();
+		_materialYouFill.reset();
+	}
 	setThemeObject(object);
 	if (Data::details::IsTestingEditorWallPaper(_paper)) {
 		setPaper(Data::CustomWallPaper());
@@ -1519,10 +1530,6 @@ void KeepApplied() {
 		return;
 	}
 	const auto saved = std::move(GlobalApplying.data);
-	if (saved.object.cloud.id || !IsEmbeddedTheme(saved.object.pathAbsolute)) {
-		Core::App().materialYou().disableForExternalTheme();
-		Background()->_materialYouFill.reset();
-	}
 	Local::writeTheme(saved);
 	ClearApplying();
 	Background()->keepApplied(saved.object, true);
@@ -1664,10 +1671,15 @@ void ApplyMaterialYouPalette(
 		.reference = &reference,
 	});
 
+	const auto fill = QColor::fromRgba(generated.defaultChatBackground);
+	if (AreTestingTheme()) {
+		GlobalApplying.paletteForRevert = palette.save();
+		Background()->_materialYouFill = fill;
+		return;
+	}
 	style::main_palette::apply(palette);
 	if (GlobalBackground) {
-		Background()->_materialYouFill = QColor::fromRgba(
-			generated.defaultChatBackground);
+		Background()->_materialYouFill = fill;
 		Background()->applyMaterialYouAdjustableColors();
 	}
 	style::NotifyPaletteChanged();
