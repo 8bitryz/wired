@@ -114,8 +114,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 360
     env:
-      CONFIG: ${{ needs.checks.outputs.publish == 'yes' && 'Release' || 'Debug' }}
+      WIREDGRAM_CONFIG: ${{ needs.checks.outputs.publish == 'yes' && 'Release' || 'Debug' }}
     steps:
+      - name: Make room for Qt and native libraries on the hosted runner
+        run: |
+          git config --global core.longpaths true
+          Remove-Item C:\Android\android-sdk, C:\ghcup, C:\vcpkg, C:\Miniconda, C:\msys64 -Recurse -Force -ErrorAction SilentlyContinue
+          Get-PSDrive C
       - uses: actions/checkout@v7
         with:
           path: wired
@@ -131,7 +136,7 @@ jobs:
           path: |
             Libraries/win64
             ThirdParty
-          key: win64-${{ env.CONFIG }}-${{ hashFiles('wired/Telegram/build/prepare/prepare.py') }}
+          key: win64-${{ env.WIREDGRAM_CONFIG }}-${{ hashFiles('wired/Telegram/build/prepare/prepare.py') }}
       - name: Prepare Windows libraries
         shell: cmd
         run: |
@@ -140,7 +145,7 @@ jobs:
           if not exist Libraries mkdir Libraries
           set CARGO_INCREMENTAL=0
           set OPT=
-          if "%CONFIG%"=="Debug" set OPT=skip-release
+          if "%WIREDGRAM_CONFIG%"=="Debug" set OPT=skip-release
           call wired\Telegram\build\prepare\win.bat %OPT% silent
       - name: Build Windows x64
         working-directory: wired
@@ -151,16 +156,16 @@ jobs:
         run: |
           @echo off
           set API=-D TDESKTOP_API_TEST=ON
-          if "%CONFIG%"=="Release" set API=-D TDESKTOP_API_TEST=OFF -D TDESKTOP_API_ID=%API_ID% -D TDESKTOP_API_HASH=%API_HASH%
+          if "%WIREDGRAM_CONFIG%"=="Release" set API=-D TDESKTOP_API_TEST=OFF -D TDESKTOP_API_ID=%API_ID% -D TDESKTOP_API_HASH=%API_HASH%
           python .agents\skills\process-inbox\scripts\workspace.py build-wait
-          call Telegram\configure.bat x64 %API% -D CMAKE_CONFIGURATION_TYPES=%CONFIG% -D DESKTOP_APP_ENABLE_LTO=OFF -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= || exit /b 1
+          call Telegram\configure.bat x64 %API% -D CMAKE_CONFIGURATION_TYPES=%WIREDGRAM_CONFIG% -D DESKTOP_APP_ENABLE_LTO=OFF -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= || exit /b 1
           python .agents\skills\process-inbox\scripts\workspace.py build-wait
-          cmake --build out --config %CONFIG% --target Telegram --parallel 3 || exit /b 1
-          if not exist out\%CONFIG%\WiredGram.exe exit /b 1
-      - if: env.CONFIG == 'Release'
+          cmake --build out --config %WIREDGRAM_CONFIG% --target Telegram --parallel 3 || exit /b 1
+          if not exist out\%WIREDGRAM_CONFIG%\WiredGram.exe exit /b 1
+      - if: env.WIREDGRAM_CONFIG == 'Release'
         run: Compress-Archive wired/out/Release/WiredGram.exe WiredGram-windows-x64.zip
       - uses: actions/upload-artifact@v7
-        if: env.CONFIG == 'Release'
+        if: env.WIREDGRAM_CONFIG == 'Release'
         with:
           name: windows
           path: WiredGram-windows-x64.zip
