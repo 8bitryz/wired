@@ -18,16 +18,16 @@
 	url = https://github.com/desktop-app/lib_base.git
 [submodule "Telegram/codegen"]
 	path = Telegram/codegen
-	url = https://github.com/8bitryz/wired.git
-	branch = deps/codegen
+	url = https://github.com/8bitryz/codegen.git
+	branch = wiredgram
 [submodule "Telegram/lib_ui"]
 	path = Telegram/lib_ui
-	url = https://github.com/8bitryz/wired.git
-	branch = deps/lib_ui
+	url = https://github.com/8bitryz/lib_ui.git
+	branch = wiredgram
 [submodule "Telegram/lib_lottie"]
 	path = Telegram/lib_lottie
-	url = https://github.com/8bitryz/wired.git
-	branch = deps/lib_lottie
+	url = https://github.com/8bitryz/lib_lottie.git
+	branch = wiredgram
 [submodule "Telegram/lib_tl"]
 	path = Telegram/lib_tl
 	url = https://github.com/desktop-app/lib_tl.git

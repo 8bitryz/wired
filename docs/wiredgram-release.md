@@ -1,9 +1,11 @@
 # WiredGram builds and releases
 
 The [WiredGram workflow](https://github.com/8bitryz/wired/actions/workflows/wiredgram.yml)
-runs on pushes to main, pull requests and manual dispatch. The main repository
-tracks the codegen, lib_ui and lib_lottie forks on matching deps/<name> branches. Keep
-these branches reachable when updating the submodule pins.
+runs on pushes to main, pull requests and manual dispatch. The submodules
+[codegen](https://github.com/8bitryz/codegen), [lib_ui](https://github.com/8bitryz/lib_ui)
+and [lib_lottie](https://github.com/8bitryz/lib_lottie) each use a separate
+repository. Push dependency changes to its wiredgram branch before updating
+the corresponding commit in the main repository.
 
 ## Publishing
 
