@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wiredgram/wiredgram_hidden_participants_persistence.h"
 
 #include "base/basic_types.h"
-#include "tests/test_named_checks.hpp"
+#include "tests/test_named_checks.h"
 #include "wiredgram/wiredgram_files.h"
 #include "wiredgram/wiredgram_settings.h"
 

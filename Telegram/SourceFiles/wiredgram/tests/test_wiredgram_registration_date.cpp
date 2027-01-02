@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wiredgram/wiredgram_registration_date.h"
 
 #include "base/basic_types.h"
-#include "tests/test_named_checks.hpp"
+#include "tests/test_named_checks.h"
 #include "wiredgram/wiredgram_settings.h"
 
 #include <QtCore/QDateTime>

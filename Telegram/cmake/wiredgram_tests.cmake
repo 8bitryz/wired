@@ -20,7 +20,7 @@ function(wiredgram_add_unit_test target_name)
     if (WIREDGRAM_STANDALONE_TESTS)
         target_sources(${target_name}
         PRIVATE
-            ${src_loc}/tests/test_named_checks.hpp
+            ${src_loc}/tests/test_named_checks.h
         )
         foreach (src IN LISTS WG_TEST_SOURCES)
             target_sources(${target_name} PRIVATE "${src_loc}/${src}")
@@ -41,7 +41,7 @@ function(wiredgram_add_unit_test target_name)
         init_non_host_target(${target_name} "(tests)")
         nice_target_sources(${target_name} ${src_loc}
         PRIVATE
-            tests/test_named_checks.hpp
+            tests/test_named_checks.h
             ${WG_TEST_SOURCES}
         )
         target_include_directories(${target_name}

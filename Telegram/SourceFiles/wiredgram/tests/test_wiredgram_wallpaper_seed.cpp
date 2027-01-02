@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wiredgram/wiredgram_wallpaper_seed.h"
 
 #include "base/algorithm.h"
-#include "tests/test_named_checks.hpp"
+#include "tests/test_named_checks.h"
 #include "wiredgram/wiredgram_material_you_controller.h"
 #include "wiredgram/wiredgram_material_you_palette.h"
 #include "wiredgram/wiredgram_material_you_settings.h"

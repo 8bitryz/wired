@@ -9,7 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wiredgram/wiredgram_material_you_palette.h"
 #include "wiredgram/wiredgram_material_you_settings.h"
 
-#include "tests/test_named_checks.hpp"
+#include "tests/test_named_checks.h"
 #include "wiredgram/wiredgram_files.h"
 
 #include <QtCore/QJsonArray>

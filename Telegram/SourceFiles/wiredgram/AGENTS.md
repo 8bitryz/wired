@@ -69,7 +69,7 @@ Register new UI-free `.h` and `.cpp` files once in `Telegram/cmake/wiredgram_cor
 
 ## Adding Native Unit Tests
 
-1. Add a test source under `Telegram/SourceFiles/wiredgram/tests/` using `tests/test_named_checks.hpp` (`Test::NamedChecks::Check` and `Test::NamedChecks::Run`).
+1. Add a test source under `Telegram/SourceFiles/wiredgram/tests/` using `tests/test_named_checks.h` (`Test::NamedChecks::Check` and `Test::NamedChecks::Run`).
 2. Register the executable once in `Telegram/cmake/wiredgram_tests.cmake` via `wiredgram_add_unit_test(<target_name> SOURCES wiredgram/tests/<file>.cpp [EXTRA_LIBS ...] [STANDALONE_LIBS ...] [FULL_LIBS ...] [DEFINITIONS ...])`.
 3. Every registered suite is automatically included in the umbrella `wiredgram_tests` and `run_wiredgram_tests` targets (opt-in `EXCLUDE_FROM_ALL` in the full `Telegram` build graph) and in CTest for standalone builds.
 

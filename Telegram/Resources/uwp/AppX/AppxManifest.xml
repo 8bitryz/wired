@@ -10,7 +10,7 @@
   <Identity Name="WiredGram.WiredGram"
     ProcessorArchitecture="ARCHITECTURE"
     Publisher="CN=WiredGram"
-    Version="7.5.4.0" />
+    Version="7.6.0.0" />
   <Properties>
     <DisplayName>WiredGram</DisplayName>
     <PublisherDisplayName>WiredGram</PublisherDisplayName>

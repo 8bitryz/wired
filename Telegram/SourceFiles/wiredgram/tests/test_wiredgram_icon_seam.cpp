@@ -6,7 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "base/basic_types.h"
-#include "tests/test_named_checks.hpp"
+#include "tests/test_named_checks.h"
 #include "ui/image/svg_safety.h"
 #include "ui/style/style_core.h"
 #include "ui/style/style_core_icon.h"

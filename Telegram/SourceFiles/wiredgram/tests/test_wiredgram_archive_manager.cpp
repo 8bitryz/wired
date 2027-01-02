@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wiredgram/wiredgram_archive_manager.h"
 
 #include "base/basic_types.h"
-#include "tests/test_named_checks.hpp"
+#include "tests/test_named_checks.h"
 
 #include <sqlite3.h>
 

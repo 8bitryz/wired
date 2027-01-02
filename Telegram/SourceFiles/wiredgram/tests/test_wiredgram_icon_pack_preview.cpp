@@ -7,7 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "wiredgram/wiredgram_icon_pack_preview.h"
 
-#include "tests/test_named_checks.hpp"
+#include "tests/test_named_checks.h"
 #include "ui/style/style_core.h"
 #include "ui/style/style_core_icon.h"
 #include "ui/style/style_core_palette.h"
