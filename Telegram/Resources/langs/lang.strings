@@ -10087,7 +10087,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_wiredgram_local_premium_custom_emoji" = "Local Custom Emoji";
 "lng_settings_wiredgram_local_premium_custom_emoji_about" = "Unlock the custom emoji picker for non-Premium accounts. Outgoing custom emoji in regular chats are sent as tg://emoji?id= links that official Telegram clients show as clickable links, while compatible clients render them as custom emoji. Real Premium accounts and Saved Messages keep native custom emoji.";
 "lng_settings_wiredgram_registration_date" = "Registration Date Estimate";
-"lng_settings_wiredgram_registration_date_about" = "Display account creation dates in profiles using server data and local User ID estimates.";
+"lng_settings_wiredgram_registration_date_about" = "Click a user ID to see the registration month. An approximate month is shown when Telegram does not provide one.";
 "lng_settings_wiredgram_hidden_participants" = "Hidden Participants";
 "lng_settings_wiredgram_hidden_participants_about" = "Passively discover and list members of groups whose participant list is hidden by the server.";
 "lng_settings_wiredgram_hidden_participants_clear" = "Clear Hidden Participants Cache";
@@ -10101,3 +10101,28 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_wiredgram_preferences_about" = "Additional client-side behavior toggles for WiredGram.";
 
 // Keys finished
+"lng_wiredgram_experimental" = "Experimental";
+"lng_wiredgram_profile" = "Profile";
+"lng_wiredgram_gamee_warning" = "Loading photos from @gamee involves sending the user ID to an external service.";
+"lng_wiredgram_server_confirm" = "Mark all chats, archived chats and topics as read on Telegram? This sends read receipts even in Ghost Mode and clears unread mentions and reactions.";
+"lng_wiredgram_copy_id" = "Copy ID";
+"lng_wiredgram_show_json" = "Show JSON";
+"lng_wiredgram_created" = "Created";
+"lng_wiredgram_joined" = "Joined";
+"lng_wiredgram_author" = "Copy author ID";
+"lng_wiredgram_increment" = "Copy increment";
+"lng_wiredgram_original" = "Original date";
+"lng_wiredgram_platform" = "Likely platform";
+"lng_wiredgram_peer_id" = "ID";
+"lng_wiredgram_show_peer_id" = "Show Peer ID in Profile";
+"lng_wiredgram_bot_api_id" = "Use Bot API IDs";
+"lng_wiredgram_profile_dc" = "Show profile photo datacenter";
+"lng_wiredgram_instant_notifications" = "Skip notification delay when active on another device";
+"lng_wiredgram_material_sounds" = "Materialgram sounds";
+"lng_wiredgram_round_seek" = "Seek in video messages";
+"lng_wiredgram_bulk_delete" = "Select up to 10,000 messages for deletion";
+"lng_wiredgram_gamee_photos" = "Show @gamee profile photos";
+"lng_wiredgram_large_online" = "Online count in large groups";
+"lng_wiredgram_android_webview" = "Identify as Android in mini apps";
+"lng_wiredgram_find" = "Find in JSON";
+"lng_wiredgram_validate_phone" = "Is the phone number in My Account still yours?";

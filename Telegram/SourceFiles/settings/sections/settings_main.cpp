@@ -850,10 +850,7 @@ void SetupValidatePhoneNumberSuggestion(
 	const auto content = mainWrap->entity();
 	Ui::AddSubsectionTitle(
 		content,
-		tr::lng_settings_suggestion_phone_number_title(
-			lt_phone,
-			rpl::single(
-				Ui::FormatPhone(controller->session().user()->phone()))),
+		tr::lng_wiredgram_validate_phone(),
 		QMargins(
 			st::boxRowPadding.left()
 				- st::defaultSubsectionTitlePadding.left(),

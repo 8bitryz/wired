@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "wiredgram/wiredgram_settings.h"
+#include "rpl/distinct_until_changed.h"
+#include "rpl/map.h"
 
 #include "wiredgram/wiredgram_files.h"
 
@@ -914,6 +916,14 @@ rpl::producer<> Settings::changes() const {
 
 rpl::producer<QString> Settings::saveErrors() const {
 	return _saveErrors.events();
+}
+
+rpl::producer<bool> Preference::value() const {
+	return Settings::Global().sectionValue(
+		Settings::Section::General
+	) | rpl::map([pref = *this](const QJsonObject &section) {
+		return section.value(pref.key).toBool(pref.fallback);
+	}) | rpl::distinct_until_changed();
 }
 
 } // namespace WiredGram

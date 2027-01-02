@@ -3876,9 +3876,10 @@ auto StickersListWidget::collectRecentStickers() -> std::vector<Sticker> {
 		: WiredGram::LocalRecentStickersLimit(
 			kRecentDisplayLimit,
 			{ session().isPremiumReal() });
+	const auto unlimited = OptionUnlimitedRecentStickers.value()
+		|| (!_isMasks && WiredGram::ReadLocalPremiumConfig().moreRecentStickers);
 	auto add = [&](not_null<DocumentData*> document, bool custom) {
-		if (int(result.size()) >= limit
-			&& !OptionUnlimitedRecentStickers.value()) {
+		if (int(result.size()) >= limit && !unlimited) {
 			return;
 		}
 		const auto i = ranges::find(result, document, &Sticker::document);

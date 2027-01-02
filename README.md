@@ -20,10 +20,10 @@ what you get:
 - **Material You Theme** — Materialgram typography, rounded controls and icons with Day and Tinted themes in Settings → Chat Settings → Themes. Choose a preset, custom color or the system accent.
 - **Ghost Mode & Message Archive** — suppress read receipts, typing/online presence, and story views (with optional send-read-on-reply), and preserve deleted messages and edit history locally
 - **Local Premium** — client-side Premium UI unlocks (no sponsored messages, relaxed client-enforced limits) without touching server-enforced features
-- **Registration Date Estimate & Hidden Participants** — approximate account creation month in profiles and passive discovery of members in hidden-member groups
+- **Registration Date Estimate & Hidden Participants** — click a profile ID to copy it, view JSON or see the registration month. A `~` marks an estimate. In groups with hidden members, the client remembers participants it encounters.
 - **stackable Icon Packs** — install `.icons` bundles from disk or directly from chat messages, with the **Solar** pack pre-bundled
 
-everything stays configurable from a single **WiredGram** settings hub, so you can toggle any feature off to get back to stock behavior.
+Use **Read All** in the side menu to mark dialogs read locally or confirm sending read receipts to Telegram, even in Ghost Mode. Notifications skip the extra delay when another device is active. Restore the delay in **WiredGram → General**.
 
 ## why another fork?
 
@@ -53,7 +53,7 @@ cd wiredgram
 
 - [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) (GPL-3.0 + OpenSSL) — upstream codebase
 - [Inugram](https://github.com/teidesu/inugram) (MIT) — inspiration for the README tone, minimalist `ワ/` icon grammar, and stackable `.icons` Icon Pack architecture
-- [materialgram](https://github.com/kukuruzka165/materialgram) (GPL-3.0) — source of the built-in Day and Tinted themes, Material icons, styles and effects
+- [materialgram](https://github.com/kukuruzka165/materialgram) (GPL-3.0) — source of the built-in Day and Tinted themes, Material icons, styles, effects, notification and call sounds, and [additional features](docs/wiredgram-materialgram.md)
 - [exDesktop](https://github.com/metawka/exDesktop) (GPL-3.0 + Section 7 Additional Terms) — inspiration and reference for desktop privacy, archive, and Icon Pack integrations; credited per Section 7 with no exDesktop branding or services
 - **Solar** Icon Pack by Damir Tuarshev ([@r4in80w](https://t.me/r4in80w), [480 Design](https://github.com/480-Design/Solar-Icon-Set)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (adapted and bundled as a desktop `.icons` pack; see [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES))
 

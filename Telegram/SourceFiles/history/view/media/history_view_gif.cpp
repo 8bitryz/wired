@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/media/history_view_gif.h"
+#include "wiredgram/wiredgram_settings.h"
 
 #include "api/api_transcribes.h"
 #include "apiwrap.h"
@@ -2708,7 +2709,7 @@ int Gif::surroundingHeight(
 }
 
 bool Gif::roundSeekShown() const {
-	if (!_seekl) {
+	if (!_seekl || (!WiredGram::kRoundSeek.enabled() && !_seeking)) {
 		return false;
 	} else if (_seeking) {
 		return true;
@@ -2718,6 +2719,9 @@ bool Gif::roundSeekShown() const {
 }
 
 bool Gif::isRoundSeekable() const {
+	if (!WiredGram::kRoundSeek.enabled() && !_seeking) {
+		return false;
+	}
 	// Player goes not-ready while a seek is applied.
 	if (!activeRoundStreamed() && !_seeking) {
 		return false;

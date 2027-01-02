@@ -1754,7 +1754,7 @@ void AddStarGiftTable(
 			rpl::single(tr::marked(
 				langDateTime(entry.lastSaleDate))));
 	}
-	if (!unique && !entry.date.isNull()) {
+	if (!entry.date.isNull()) {
 		AddTableRow(
 			table,
 			tr::lng_gift_link_label_date(),

@@ -6,6 +6,10 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_element.h"
+#include "data/data_document_media.h"
+#include "data/data_photo_media.h"
+#include "data/data_document.h"
+#include "data/data_photo.h"
 
 #include "api/api_read_metrics.h"
 #include "api/api_transcribes.h"
@@ -797,6 +801,20 @@ QString DateTooltipText(not_null<Element*> view) {
 	if (const auto stars = item->out() ? item->starsPaid() : 0) {
 		dateText += '\n' + tr::lng_you_paid_stars(tr::now, lt_count, stars);
 	}
+	if (const auto media = item->media()) {
+		const auto photo = media->photo();
+		const auto document = media->document();
+		const auto dc = photo ? photo->datacenterId()
+			: document ? document->datacenterId() : 0;
+		const auto date = photo ? photo->date() : document ? document->date : 0;
+		if (date) {
+			dateText += '\n' + tr::lng_wiredgram_original(tr::now)
+				+ u": "_q + locale.toString(base::unixtime::parse(date), format);
+		}
+		if (dc) {
+			dateText += u"\nDC "_q + QString::number(dc);
+		}
+	}
 	return dateText;
 }
 
@@ -1349,6 +1367,26 @@ bool Element::embedReactionsInBubble() const {
 
 not_null<ElementDelegate*> Element::delegate() const {
 	return _delegate;
+}
+
+void Element::preloadMedia() const {
+	const auto media = _data->media();
+	if (!media || media->hasSpoiler()) {
+		return;
+	}
+	const auto origin = Data::FileOrigin(_data->fullId());
+	const auto photo = media->photo();
+	if (photo && !photo->isNull()) {
+		photo->createMediaView()->automaticLoad(origin, _data);
+	}
+	if (const auto document = media->document()) {
+		document->loadThumbnail(origin);
+		if (document->saveToCache()
+			&& !document->isAnimation()
+			&& !document->isVoiceMessage()) {
+			document->createMediaView()->automaticLoad(origin, _data);
+		}
+	}
 }
 
 not_null<HistoryItem*> Element::data() const {

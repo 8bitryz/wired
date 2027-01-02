@@ -99,10 +99,9 @@ using WiredGram::SurfaceForAdFetchRpc;
 		return u"failed to create temporary directory"_q;
 	}
 	auto settings = Settings(dir.filePath(u"settings.json"_q));
-	return ExpectTrue("transfer window opt-in",
+	return ExpectTrue(
+		"transfer window default",
 		settings.load().ok()
-		&& TransferWindowLimit(16, {}, settings) == 16
-		&& WiredGram::SetBoostTransfers(true, settings)
 		&& ReadLocalPremiumConfig(settings).boostTransfers
 		&& TransferWindowLimit(16, {}, settings) == 24
 		&& TransferWindowLimit(1024, {}, settings) == 1536
@@ -120,10 +119,11 @@ using WiredGram::SurfaceForAdFetchRpc;
 	const auto path = dir.filePath(u"settings.json"_q);
 	auto settings = Settings(path);
 	if (!settings.load().ok()
-		|| LocalRecentStickersLimit(20, {}, settings) != 20
+		|| LocalRecentStickersLimit(20, {}, settings) != 100
+		|| !WiredGram::SetMoreRecentStickers(false, settings)
 		|| !WiredGram::SetMoreRecentStickers(true, settings)
 		|| !settings.flush()) {
-		return u"recent stickers opt-in failed"_q;
+		return u"recent stickers toggle failed"_q;
 	}
 	auto saved = Settings(path);
 	return ExpectTrue("recent stickers local limits",
@@ -131,7 +131,7 @@ using WiredGram::SurfaceForAdFetchRpc;
 		&& LocalRecentStickersLimit(20, {}, saved) == 100
 		&& LocalRecentStickersLimit(150, {}, saved) == 150
 		&& LocalRecentStickersLimit(30, { true }, saved) == 30
-		&& !HideAdsAndPromosEnabled(saved)
+		&& HideAdsAndPromosEnabled(saved)
 		&& WiredGram::SetMoreRecentStickers(false, saved)
 		&& LocalRecentStickersLimit(30, {}, saved) == 30);
 }
@@ -152,13 +152,14 @@ using WiredGram::SurfaceForAdFetchRpc;
 		if (!loadMissing.ok()) {
 			return u"initial load failed"_q;
 		}
-		if (HideAdsAndPromosEnabled(settings)) {
-			return u"expected hideAdsAndPromos default to be false"_q;
+		if (!HideAdsAndPromosEnabled(settings)) {
+			return u"expected hideAdsAndPromos default to be true"_q;
 		}
-		if (ReadLocalPremiumConfig(settings).hideAdsAndPromos) {
-			return u"expected ReadLocalPremiumConfig default to be false"_q;
+		if (!ReadLocalPremiumConfig(settings).hideAdsAndPromos) {
+			return u"expected ReadLocalPremiumConfig default to be true"_q;
 		}
 
+		SetHideAdsAndPromosEnabled(false, settings);
 		HideAdsAndPromosEnabledValue(
 			settings
 		) | rpl::on_next([&](bool enabled) {
@@ -209,11 +210,11 @@ using WiredGram::SurfaceForAdFetchRpc;
 		Settings::Section::LocalPremium,
 		WiredGram::kHideAdsAndPromosSettingKey.toString(),
 		u"corrupted"_q);
-	const auto corruptedFallbackFalse = !HideAdsAndPromosEnabled(reloaded);
+	const auto corruptedFallbackTrue = HideAdsAndPromosEnabled(reloaded);
 
-	SetHideAdsAndPromosEnabled(true, reloaded);
+	SetHideAdsAndPromosEnabled(false, reloaded);
 	reloaded.resetToDefaults();
-	const auto resetRestoresFalse = !HideAdsAndPromosEnabled(reloaded);
+	const auto resetRestoresTrue = HideAdsAndPromosEnabled(reloaded);
 	reloadLifetime.destroy();
 
 	const auto expectedConfigs = std::vector<LocalPremiumConfig>{
@@ -231,12 +232,12 @@ using WiredGram::SurfaceForAdFetchRpc;
 		ExpectTrue("true persisted across reload", persistedTrue),
 		ExpectTrue("toggled back to false", toggledBackFalse),
 		ExpectTrue(
-			"corrupted non-bool value falls back safely to default false",
-			corruptedFallbackFalse),
-		ExpectTrue("resetToDefaults restores false", resetRestoresFalse),
+			"corrupted non-bool value falls back safely to default true",
+			corruptedFallbackTrue),
+		ExpectTrue("resetToDefaults restores true", resetRestoresTrue),
 		ExpectTrue(
-			"reload stream observed [true, false, true, false]",
-			reloadObserved == std::vector<bool>({ true, false, true, false })),
+			"reload stream observed [true, false, true, false, true]",
+			reloadObserved == std::vector<bool>({ true, false, true, false, true })),
 	});
 }
 
@@ -307,7 +308,8 @@ using WiredGram::SurfaceForAdFetchRpc;
 	}
 
 	auto settings = Settings();
-	const auto defaultOffAllClear =
+	SetHideAdsAndPromosEnabled(false, settings);
+	const auto disabledAllClear =
 		!ShouldSuppressChannelAndBotInlineSponsored(nonPremium, settings)
 		&& !ShouldSuppressBotTopBarBanner(nonPremium, settings)
 		&& !ShouldSuppressVideoPlayerSponsoredOverlay(nonPremium, settings)
@@ -334,8 +336,8 @@ using WiredGram::SurfaceForAdFetchRpc;
 
 	return FirstFailure({
 		ExpectTrue(
-			"all 6 named predicates allow ads by default (OFF)",
-			defaultOffAllClear),
+			"all 6 named predicates allow ads when disabled",
+			disabledAllClear),
 		ExpectTrue(
 			"all 6 named predicates suppress ads for non-Premium when ON",
 			nonPremiumAllSuppressed),
@@ -373,6 +375,7 @@ using WiredGram::SurfaceForAdFetchRpc;
 		return dispatched.size();
 	};
 
+	SetHideAdsAndPromosEnabled(false, settings);
 	const auto nonPremiumOffCount = runDispatchPass(nonPremium);
 	const auto realPremiumOffCount = runDispatchPass(realPremium);
 

@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/dialogs_main_list.h"
 #include "history/view/history_view_element.h"
 #include "history/history.h"
+#include "history/history_unread_things.h"
 #include "history/history_item.h"
 #include "history/history_item_components.h"
 #include "history/history_item_helpers.h"
@@ -45,6 +46,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Data {
 namespace {
 
+constexpr auto kReadAllTimeout = crl::time(60000);
 constexpr auto kReadRequestTimeout = 3 * crl::time(1000);
 constexpr auto kReportDeliveriesPerRequest = 50;
 
@@ -186,6 +188,11 @@ void Histories::unloadAll() {
 }
 
 void Histories::clearAll() {
+	_readAllLifetime.destroy();
+	_readAllTimeout.cancel();
+	_localUnreadMarks.clear();
+	_localMentions.clear();
+	_localReactions.clear();
 	_map.clear();
 }
 
@@ -435,110 +442,227 @@ void Histories::readUntilHere(not_null<HistoryItem*> item) {
 }
 
 void Histories::markAllChatsReadLocally() {
-	auto &ghost = session().wiredgramGhost();
-	const auto now = base::unixtime::now();
-	const auto markHistory = [&](not_null<History*> history) {
-		const auto peerId = history->peer->id.value;
-		if (const auto forum = history->asForum()) {
-			forum->enumerateTopics([&](not_null<Data::ForumTopic*> topic) {
-				const auto last = topic->lastServerMessage();
-				const auto tillId = last ? last->id : MsgId(0);
-				if (IsServerMsgId(tillId)) {
-					ghost.recordReadWatermark(
-						peerId,
-						WiredGram::GhostModePolicy::TopicKey(
-							topic->rootId().bare),
-						tillId.bare,
-						now);
-					topic->replies()->setInboxReadTill(tillId, 0);
-				} else {
-					topic->replies()->setInboxReadTill(
-						topic->replies()->inboxReadTillId(),
-						0);
-				}
-				Core::App().notifications().clearIncomingFromTopic(topic);
-			});
-			history->updateChatListEntry();
-			return;
-		}
-		const auto last = history->lastServerMessage();
-		const auto tillId = last
-			? last->id
-			: history->loadedAtBottom()
-			? history->maxMsgId()
-			: MsgId(0);
-		if (IsServerMsgId(tillId)) {
-			ghost.recordReadWatermark(
-				peerId,
-				WiredGram::GhostModePolicy::kDialogTopicId,
-				tillId.bare,
-				now);
-			history->setInboxReadTill(tillId);
-		}
-		history->setUnreadCount(0);
-		history->setUnreadMark(false);
-		history->updateChatListEntry();
-		Core::App().notifications().clearIncomingFromHistory(history);
-	};
-	const auto markList = [&](not_null<Dialogs::MainList*> list) {
-		auto histories = std::vector<not_null<History*>>();
-		for (const auto &row : list->indexed()->all()) {
-			if (const auto history = row->history()) {
-				histories.push_back(history);
-			}
-		}
-		for (const auto &history : histories) {
-			if (history->chatListBadgesState().unread) {
-				markHistory(history);
-				if (const auto migrated = history->migrateSibling()) {
-					markHistory(migrated);
-				}
-			}
-		}
-	};
-	markList(_owner->chatsList());
-	if (const auto folder = _owner->folderLoaded(Data::Folder::kId)) {
-		markList(folder->chatsList());
-	}
+	loadAllChatsForRead(false);
 }
 
 void Histories::markAllChatsReadOnServer() {
-	auto &ghost = session().wiredgramGhost();
-	const auto markHistory = [&](not_null<History*> history) {
-		if (!history->chatListBadgesState().unread) {
-			return;
+	loadAllChatsForRead(true);
+}
+
+void Histories::loadAllChatsForRead(bool server) {
+	_readAllLifetime.destroy();
+	_readAllTimeout.setCallback([=] { _readAllLifetime.destroy(); });
+	_readAllTimeout.callOnce(kReadAllTimeout);
+	const auto mainLoaded = [=] { readAllInMainAndArchive(server); };
+	if (_owner->chatsListLoaded()) {
+		mainLoaded();
+		return;
+	}
+	_owner->chatsListChanges() | rpl::on_next([=](Folder *folder) {
+		if (!folder && !_owner->chatsListLoaded()) {
+			_readAllTimeout.callOnce(kReadAllTimeout);
 		}
-		const auto peerId = history->peer->id.value;
-		if (const auto forum = history->asForum()) {
-			forum->enumerateTopics([&](not_null<Data::ForumTopic*> topic) {
-				if (topic->chatListBadgesState().unread) {
-					ghost.allowReadOnce(peerId);
+	}, _readAllLifetime);
+	_owner->chatsListLoadedEvents() | rpl::filter([](Folder *folder) {
+		return !folder;
+	}) | rpl::take(1) | rpl::on_next(mainLoaded, _readAllLifetime);
+	session().api().dialogsLoadBlockedByDate() | rpl::filter(
+		[](bool blocked) { return blocked; }
+	) | rpl::on_next([=] {
+		_readAllTimeout.callOnce(kReadAllTimeout);
+		session().api().requestMoreBlockedByDateDialogs();
+	}, _readAllLifetime);
+	session().api().requestDialogs();
+}
+
+void Histories::readAllInMainAndArchive(bool server) {
+	readAllInFolder(nullptr, server);
+	const auto archive = _owner->folderLoaded(Folder::kId);
+	if (!archive) {
+		return;
+	} else if (_owner->chatsListLoaded(archive)) {
+		readAllInFolder(archive, server);
+		return;
+	}
+	_owner->chatsListLoadedEvents() | rpl::filter([=](Folder *folder) {
+		return folder == archive;
+	}) | rpl::take(1) | rpl::on_next([=] {
+		readAllInFolder(archive, server);
+	}, _readAllLifetime);
+	_owner->chatsListChanges() | rpl::filter([=](Folder *folder) {
+		return folder == archive;
+	}) | rpl::on_next([=] {
+		_readAllTimeout.callOnce(kReadAllTimeout);
+		Core::App().postponeCall(crl::guard(&session(), [=] {
+			if (_readAllTimeout.isActive() && !_owner->chatsListLoaded(archive)) {
+				session().api().requestDialogs(archive);
+			}
+		}));
+	}, _readAllLifetime);
+	session().api().requestDialogs(archive);
+}
+
+void Histories::readAllInFolder(Folder *folder, bool server) {
+	auto histories = std::vector<not_null<History*>>();
+	for (const auto &row : _owner->chatsList(folder)->indexed()->all()) {
+		if (const auto history = row->history()) {
+			histories.push_back(history);
+		}
+	}
+	for (const auto &history : histories) {
+		const auto forum = history->asForum();
+		if (!forum || forum->topicsList()->loaded()) {
+			readAllInHistory(history, server);
+		} else {
+			forum->chatsListChanges() | rpl::filter([=] {
+				_readAllTimeout.callOnce(kReadAllTimeout);
+				if (!forum->topicsList()->loaded()) {
+					forum->requestTopics();
+					return false;
+				}
+				return true;
+			}) | rpl::take(1) | rpl::on_next([=] {
+				readAllInHistory(history, server);
+			}, _readAllLifetime);
+			forum->requestTopics();
+		}
+		if (const auto migrated = history->migrateSibling()) {
+			readAllInHistory(migrated, server);
+		}
+	}
+}
+
+void Histories::applyDialogUnread(
+		not_null<History*> history,
+		const MTPDdialog &data) {
+	const auto id = history->peer->id;
+	const auto remaining = [&](auto &counts, int count) {
+		const auto i = counts.find(id);
+		if (i == counts.end()) {
+			return count;
+		} else if (!count) {
+			counts.erase(i);
+			return 0;
+		}
+		i->second = std::min(i->second, count);
+		return count - i->second;
+	};
+	if (!data.is_unread_mark()) {
+		_localUnreadMarks.remove(id);
+	}
+	history->setUnreadMark(data.is_unread_mark() && !_localUnreadMarks.contains(id));
+	history->unreadMentions().setCount(remaining(
+		_localMentions,
+		data.vunread_mentions_count().v));
+	history->unreadReactions().setCount(remaining(
+		_localReactions,
+		data.vunread_reactions_count().v));
+}
+
+void Histories::readAllInHistory(not_null<History*> history, bool server) {
+	const auto peer = history->peer;
+	const auto id = peer->id;
+	const auto badges = history->chatListBadgesState();
+	const auto unread = badges.unread || history->unreadCount() > 0;
+	const auto mentions = badges.mention || history->unreadMentions().has();
+	const auto reactions = badges.reaction || history->unreadReactions().has();
+	if (!server) {
+		if (mentions) {
+			_localMentions[id] += history->unreadMentions().count(0);
+			history->clearUnreadMentionsFor(0);
+		}
+		if (reactions) {
+			_localReactions[id] += history->unreadReactions().count(0);
+			history->clearUnreadReactionsFor(0, nullptr);
+		}
+		if (history->unreadMark()) {
+			_localUnreadMarks.emplace(id);
+			history->setUnreadMark(false);
+		}
+	} else {
+		const auto send = [=](auto request, bool mention, auto repeat) -> void {
+			peer->session().api().request(base::duplicate(request)).done([=](
+					const MTPmessages_AffectedHistory &result) {
+				if (peer->session().api().applyAffectedHistory(peer, result)) {
+					repeat(request, mention, repeat);
+					return;
+				}
+				const auto current = peer->owner().history(peer);
+				if (mention) {
+					_localMentions.remove(id);
+					current->clearUnreadMentionsFor(0);
+				} else {
+					_localReactions.remove(id);
+					current->clearUnreadReactionsFor(0, nullptr);
+				}
+			}).send();
+		};
+		if (mentions || _localMentions.contains(id)) {
+			const auto request = MTPmessages_ReadMentions(
+				MTP_flags(0),
+				peer->input(),
+				MTP_int(0)
+			);
+			send(request, true, send);
+		}
+		if (reactions || _localReactions.contains(id)) {
+			const auto request = MTPmessages_ReadReactions(
+				MTP_flags(0),
+				peer->input(),
+				MTP_int(0),
+				MTPInputPeer()
+			);
+			send(request, false, send);
+		}
+		if (history->unreadMark() || _localUnreadMarks.contains(id)) {
+			changeDialogUnreadMark(history, false);
+		}
+	}
+
+	auto &ghost = session().wiredgramGhost();
+	const auto now = base::unixtime::now();
+	if (const auto forum = history->asForum()) {
+		forum->enumerateTopics([&](not_null<ForumTopic*> topic) {
+			const auto key = WiredGram::GhostModePolicy::TopicKey(
+				topic->rootId().bare);
+			const auto topicUnread = topic->chatListBadgesState().unread
+				|| topic->replies()->unreadCountCurrent() > 0;
+			if (server) {
+				if (topicUnread
+					|| ghost.readWatermark(id.value, key)) {
+					ghost.allowReadOnce(id.value);
 					topic->readTillEnd();
 				}
-			});
-			return;
-		}
-		ghost.allowReadOnce(peerId);
-		readInbox(history);
-		if (const auto migrated = history->migrateSibling()) {
-			ghost.allowReadOnce(migrated->peer->id.value);
-			readInbox(migrated);
-		}
-	};
-	const auto markList = [&](not_null<Dialogs::MainList*> list) {
-		auto histories = std::vector<not_null<History*>>();
-		for (const auto &row : list->indexed()->all()) {
-			if (const auto history = row->history()) {
-				histories.push_back(history);
+			} else if (topicUnread) {
+				const auto till = topic->lastKnownServerMessageId();
+				if (IsServerMsgId(till)) {
+					ghost.recordReadWatermark(id.value, key, till.bare, now);
+					topic->replies()->setInboxReadTill(till, 0);
+				}
+				Core::App().notifications().clearIncomingFromTopic(topic);
 			}
+		});
+		history->updateChatListEntry();
+	} else if (server) {
+		if (unread || ghost.readWatermark(id.value)) {
+			ghost.allowReadOnce(id.value);
+			readInbox(history);
 		}
-		for (const auto &history : histories) {
-			markHistory(history);
+	} else if (unread) {
+		const auto last = history->lastServerMessage();
+		const auto till = last ? last->id : history->loadedAtBottom()
+			? history->maxMsgId() : MsgId(0);
+		if (IsServerMsgId(till)) {
+			ghost.recordReadWatermark(
+				id.value,
+				WiredGram::GhostModePolicy::kDialogTopicId,
+				till.bare,
+				now);
+			history->setInboxReadTill(till);
 		}
-	};
-	markList(_owner->chatsList());
-	if (const auto folder = _owner->folderLoaded(Data::Folder::kId)) {
-		markList(folder->chatsList());
+		history->setUnreadCount(0);
+		history->updateChatListEntry();
+		Core::App().notifications().clearIncomingFromHistory(history);
 	}
 }
 
@@ -748,7 +872,11 @@ void Histories::changeDialogUnreadMark(
 		MTP_flags(unread ? Flag::f_unread : Flag(0)),
 		MTPInputPeer(), // parent_peer
 		MTP_inputDialogPeer(history->peer->input())
-	)).send();
+	)).done([=, id = history->peer->id] {
+		if (!unread) {
+			_localUnreadMarks.remove(id);
+		}
+	}).send();
 }
 
 void Histories::changeSublistUnreadMark(
@@ -1012,10 +1140,6 @@ void Histories::sendReadRequest(not_null<History*> history, State &state) {
 	const auto tillId = state.sentReadTill = base::take(state.willReadTill);
 	state.willReadWhen = 0;
 	state.sentReadDone = false;
-	ghost.reconcileReadWatermark(
-		peerId,
-		WiredGram::GhostModePolicy::kDialogTopicId,
-		tillId.bare);
 	session().updates().notifyGhostOnlineActivity();
 	DEBUG_LOG(("Reading: sending request now with till %1."
 		).arg(tillId.bare));
@@ -1040,21 +1164,26 @@ void Histories::sendReadRequest(not_null<History*> history, State &state) {
 			sendReadRequests();
 			finish();
 		};
+		const auto read = [=] {
+			session().wiredgramGhost().reconcileReadWatermark(
+				peerId,
+				WiredGram::GhostModePolicy::kDialogTopicId,
+				tillId.bare);
+			finished();
+		};
 		if (const auto channel = history->peer->asChannel()) {
 			return session().api().request(MTPchannels_ReadHistory(
 				channel->inputChannel(),
 				MTP_int(tillId)
-			)).done(finished).fail(finished).send();
+			)).done(read).fail(finished).send();
 		} else {
 			return session().api().request(MTPmessages_ReadHistory(
 				history->peer->input(),
 				MTP_int(tillId)
 			)).done([=](const MTPmessages_AffectedMessages &result) {
 				session().api().applyAffectedMessages(history->peer, result);
-				finished();
-			}).fail([=] {
-				finished();
-			}).send();
+				read();
+			}).fail(finished).send();
 		}
 	});
 }
@@ -1091,6 +1220,12 @@ void Histories::deleteMessages(
 		not_null<History*> history,
 		const QVector<MTPint> &ids,
 		bool revoke) {
+	if (ids.size() > MaxSelectedItems) {
+		for (auto i = 0; i < ids.size(); i += MaxSelectedItems) {
+			deleteMessages(history, ids.mid(i, MaxSelectedItems), revoke);
+		}
+		return;
+	}
 	sendRequest(history, RequestType::Delete, [=](Fn<void()> finish) {
 		const auto done = [=](const MTPmessages_AffectedMessages &result) {
 			session().api().applyAffectedMessages(history->peer, result);

@@ -23,7 +23,7 @@ namespace WiredGram {
 
 inline constexpr auto kHideAdsAndPromosSettingKey
 	= QStringView(u"hideAdsAndPromos");
-inline constexpr auto kHideAdsAndPromosDefault = false;
+inline constexpr auto kHideAdsAndPromosDefault = true;
 
 inline constexpr auto kLocalFolderUnlocksSettingKey
 	= QStringView(u"localFolderUnlocks");
@@ -79,8 +79,8 @@ enum class ServerEnforcedPremiumFeature : uint8 {
 };
 
 struct LocalPremiumConfig {
-	bool moreRecentStickers = false;
-	bool boostTransfers = false;
+	bool moreRecentStickers = true;
+	bool boostTransfers = true;
 	bool hideAdsAndPromos = kHideAdsAndPromosDefault;
 	bool localFolderUnlocks = kLocalFolderUnlocksDefault;
 	bool localCustomEmoji = kLocalCustomEmojiDefault;

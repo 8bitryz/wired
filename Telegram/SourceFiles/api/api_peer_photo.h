@@ -134,6 +134,11 @@ private:
 	void checkVideoUploadDone(FullMsgId msgId);
 	[[nodiscard]] FullMsgId uploadId(not_null<PeerData*> peer) const;
 	void clearUpload(FullMsgId msgId);
+	void requestGameePhoto(
+		not_null<UserData*> user,
+		std::vector<PhotoId> photoIds,
+		int fullCount,
+		int attempt);
 
 	[[nodiscard]] EmojiListData &emojiList(EmojiListType type);
 	[[nodiscard]] const EmojiListData &emojiList(EmojiListType type) const;

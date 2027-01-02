@@ -628,6 +628,7 @@ private:
 	Ui::PeerUserpicView _forumThreadBarUserpicView;
 
 	// Save visible area coords for painting / pressing userpics.
+	FullMsgId _preloadEdge;
 	int _visibleAreaTop = 0;
 	int _visibleAreaBottom = 0;
 

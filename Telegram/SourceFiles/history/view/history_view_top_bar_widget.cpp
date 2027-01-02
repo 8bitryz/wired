@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_top_bar_widget.h"
+#include "wiredgram/wiredgram_settings.h"
 
 #include "api/api_chat_participants.h"
 #include "apiwrap.h"
@@ -944,6 +945,8 @@ void TopBarWidget::setActiveChat(
 		_titleNameVersion = 0;
 		_emojiInteractionSeen = nullptr;
 		_activeChatLifetime.destroy();
+		_largeGroupOnline = 0;
+		_largeGroupRefresh = 0;
 		if (const auto peer = _activeChat.key.peer()) {
 			session().changes().peerFlagsValue(
 				peer,
@@ -1538,7 +1541,8 @@ bool TopBarWidget::showSelectedState() const {
 
 void TopBarWidget::showSelected(SelectedState state) {
 	auto canDelete = (state.count > 0 && state.count == state.canDeleteCount);
-	auto canForward = (state.count > 0 && state.count == state.canForwardCount);
+	auto canForward = (state.count > 0 && state.count <= MaxSelectedItems
+		&& state.count == state.canForwardCount);
 	auto canSendNow = (state.count > 0 && state.count == state.canSendNowCount);
 	auto count = (!canDelete && !canForward && !canSendNow) ? 0 : state.count;
 	if (_selectedCount == count
@@ -2021,11 +2025,36 @@ void TopBarWidget::updateOnlineDisplay() {
 	} else if (peer->isMonoforum()) {
 		text = tr::lng_chat_status_direct(tr::now);
 	} else if (const auto channel = peer->asChannel()) {
-		if (channel->isMegagroup()
+		const auto large = channel->membersCount() > session().serverConfig().chatSizeMax;
+		if (channel->isMegagroup() && large && WiredGram::kLargeOnline.enabled()) {
+			if (crl::now() >= _largeGroupRefresh) {
+				constexpr auto kRefreshInterval = crl::time(60000);
+				_largeGroupRefresh = crl::now() + kRefreshInterval;
+				session().api().request(MTPmessages_GetOnlines(
+					channel->input()
+				)).done(crl::guard(this, [=](const MTPChatOnlines &result) {
+					if (_activeChat.key.peer() == channel) {
+						_largeGroupOnline = result.data().vonlines().v;
+						updateOnlineDisplay();
+					}
+				})).send();
+			}
+			text = tr::lng_chat_status_members(
+				tr::now,
+				lt_count_decimal,
+				channel->membersCount());
+			if (_largeGroupOnline > 0) {
+				text = tr::lng_chat_status_members_online(
+					tr::now,
+					lt_members_count,
+					text,
+					lt_online_count,
+					tr::lng_chat_status_online(tr::now, lt_count, _largeGroupOnline));
+			}
+		} else if (channel->isMegagroup()
 			&& channel->canViewMembers()
 			&& (channel->membersCount() > 0)
-			&& (channel->membersCount()
-				<= channel->session().serverConfig().chatSizeMax)) {
+			&& !large) {
 			if (channel->lastParticipantsRequestNeeded()) {
 				session().api().chatParticipants().requestLast(channel);
 			}
@@ -2085,7 +2114,8 @@ void TopBarWidget::updateOnlineDisplayTimer() {
 		for (const auto &user : chat->participants) {
 			handleUser(user);
 		}
-	} else if (peer->isChannel()) {
+	} else if (peer->isChannel() && _largeGroupRefresh > crl::now()) {
+		minTimeout = _largeGroupRefresh - crl::now();
 	}
 	updateOnlineDisplayIn(minTimeout);
 }

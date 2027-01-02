@@ -1021,7 +1021,6 @@ void RepliesList::sendReadTillRequest() {
 			base::unixtime::now());
 		return;
 	}
-	ghost.reconcileReadWatermark(peerId, topicKey, tillId.bare);
 	_history->session().updates().notifyGhostOnlineActivity();
 
 	_readRequestId = api->request(MTPmessages_ReadDiscussion(
@@ -1030,6 +1029,10 @@ void RepliesList::sendReadTillRequest() {
 		MTP_int(tillId)
 	)).done(crl::guard(this, [=] {
 		_readRequestId = 0;
+		_history->session().wiredgramGhost().reconcileReadWatermark(
+			peerId,
+			topicKey,
+			tillId.bare);
 		reloadUnreadCountIfNeeded();
 	})).send();
 }

@@ -1860,6 +1860,24 @@ void ListWidget::visibleTopBottomUpdated(
 	session().data().itemVisibilitiesUpdated();
 	_applyUpdatedScrollState.call();
 
+	if (!_items.empty()) {
+		const auto edge = findItemByY(scrolledUp ? visibleTop : visibleBottom - 1);
+		if (_preloadEdge != edge->data()->fullId()) {
+			_preloadEdge = edge->data()->fullId();
+			const auto height = visibleBottom - visibleTop;
+			const auto top = scrolledUp ? visibleTop - height : visibleBottom;
+			auto i = std::lower_bound(
+				begin(_items),
+				end(_items),
+				top,
+				[=](auto &view, int y) {
+					return itemTop(view) + view->height() <= y;
+				});
+			for (; i != end(_items) && itemTop(*i) < top + height; ++i) {
+				(*i)->preloadMedia();
+			}
+		}
+	}
 	_emojiInteractions->visibleAreaUpdated(_visibleTop, _visibleBottom);
 	if (_overlayHost) {
 		_overlayHost->updatePosition();
@@ -1990,7 +2008,8 @@ auto ListWidget::collectSelectedItems() const -> SelectedItems {
 		const auto &[itemId, selection] = item;
 		auto result = SelectedItem(itemId);
 		result.canDelete = selection.canDelete;
-		result.canForward = selection.canForward;
+		result.canForward = selection.canForward
+			&& _selected.size() <= MaxSelectedItems;
 		result.canSendNow = selection.canSendNow;
 		result.canReschedule = selection.canReschedule;
 		result.ephemeral = selection.ephemeral;
@@ -2122,7 +2141,7 @@ bool ListWidget::isGoodForSelection(
 	if (!applyTo.contains(item->fullId())) {
 		++totalCount;
 	}
-	return (totalCount <= MaxSelectedItems);
+	return (totalCount <= MessageSelectionLimit());
 }
 
 bool ListWidget::addToSelection(
@@ -2367,7 +2386,7 @@ std::vector<not_null<HistoryItem*>> ListWidget::selectionUpTo(
 	}
 	const auto startItem = topToBottom ? nearestItem : toItem.get();
 	const auto endItem = topToBottom ? toItem.get() : nearestItem;
-	const auto left = MaxSelectedItems
+	const auto left = MessageSelectionLimit()
 		- int(_selected.size())
 		+ (topToBottom ? 0 : 1);
 	return collectBetween(startItem, endItem, left);
@@ -4068,7 +4087,7 @@ void ListWidget::applyDragSelection(SelectedMap &applyTo) const {
 	if (_dragSelectAction == DragSelectAction::Selecting) {
 		auto already = int(applyTo.size());
 		for (const auto &itemId : _dragSelected) {
-			if (applyTo.size() >= MaxSelectedItems) {
+			if (applyTo.size() >= MessageSelectionLimit()) {
 				break;
 			} else if (!applyTo.contains(itemId)) {
 				if (const auto item = session().data().message(itemId)) {
@@ -6207,6 +6226,7 @@ std::unique_ptr<QMimeData> ListWidget::prepareDrag() {
 	const auto forwardSelection = uponSelected
 		&& (_selected.size() == 1 || !_delegate->listAllowsDragForward())
 		&& !_selected.empty()
+		&& _selected.size() <= MaxSelectedItems
 		&& canForwardAll();
 	if (auto mimeData = TextUtilities::MimeDataFromText(selectedText)) {
 		clearDragSelection();

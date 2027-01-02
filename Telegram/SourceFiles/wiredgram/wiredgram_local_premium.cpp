@@ -35,8 +35,8 @@ constexpr auto kLocalFolderTagNoColor = -1;
 		.moreRecentStickers = ReadBoolField(
 			section,
 			kMoreRecentStickers,
-			false),
-		.boostTransfers = ReadBoolField(section, kBoostTransfers, false),
+			true),
+		.boostTransfers = ReadBoolField(section, kBoostTransfers, true),
 		.hideAdsAndPromos = ReadBoolField(
 			section,
 			kHideAdsAndPromosSettingKey,
@@ -103,7 +103,7 @@ int TransferWindowLimit(
 		const Settings &settings) {
 	return ShouldApplyLocalPremiumGate(
 		status,
-		settings.boolValue(Settings::Section::LocalPremium, kBoostTransfers))
+		settings.boolValue(Settings::Section::LocalPremium, kBoostTransfers, true))
 		? nativeLimit + nativeLimit / 2
 		: nativeLimit;
 }

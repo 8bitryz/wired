@@ -192,7 +192,7 @@ void WriteStateFields(QJsonObject &target, const GhostModeState &state) {
 		.showDrawerReadButtons = ReadBoolField(
 			object,
 			ShowDrawerReadButtonsKey(),
-			false),
+			true),
 	};
 }
 

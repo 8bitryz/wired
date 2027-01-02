@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_wiredgram_general.h"
+#include "wiredgram/wiredgram_settings.h"
 
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
@@ -28,6 +29,28 @@ namespace Settings {
 namespace {
 
 using namespace Builder;
+
+void AddPreference(
+		SectionBuilder &builder,
+		WiredGram::Preference pref,
+		rpl::producer<QString> title) {
+	const auto button = builder.addButton({
+		.id = u"wiredgram/general/"_q + pref.key.toString(),
+		.title = std::move(title),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = pref.value(),
+	});
+	if (button) {
+		button->toggledValue() | rpl::on_next([=](bool enabled) {
+			if (enabled != pref.enabled()) {
+				WiredGram::Settings::Global().setBool(
+					WiredGram::Settings::Section::General,
+					pref.key.toString(),
+					enabled);
+			}
+		}, button->lifetime());
+	}
+}
 
 void BuildLocalPremiumSection(SectionBuilder &builder) {
 	builder.addSkip();
@@ -164,7 +187,7 @@ void BuildRegistrationDateSection(SectionBuilder &builder) {
 	builder.addSkip();
 	builder.addSubsectionTitle({
 		.id = u"wiredgram/general/registration_date"_q,
-		.title = tr::lng_settings_wiredgram_registration_date(),
+		.title = tr::lng_wiredgram_profile(),
 		.keywords = {
 			u"wiredgram"_q,
 			u"registration date"_q,
@@ -172,6 +195,18 @@ void BuildRegistrationDateSection(SectionBuilder &builder) {
 			u"profile"_q,
 		},
 	});
+	AddPreference(
+		builder,
+		WiredGram::kShowPeerId,
+		tr::lng_wiredgram_show_peer_id());
+	AddPreference(
+		builder,
+		WiredGram::kBotApiId,
+		tr::lng_wiredgram_bot_api_id());
+	AddPreference(
+		builder,
+		WiredGram::kProfileDc,
+		tr::lng_wiredgram_profile_dc());
 	const auto toggle = builder.addButton({
 		.id = u"wiredgram/general/registration_date/enabled"_q,
 		.title = tr::lng_settings_wiredgram_registration_date(),
@@ -290,6 +325,14 @@ void BuildGeneralPreferencesSection(SectionBuilder &builder) {
 			u"toggles"_q,
 		},
 	});
+	AddPreference(
+		builder,
+		WiredGram::kInstantNotifications,
+		tr::lng_wiredgram_instant_notifications());
+	AddPreference(
+		builder,
+		WiredGram::kMaterialSounds,
+		tr::lng_wiredgram_material_sounds());
 	builder.addSkip();
 	builder.addDividerText(tr::lng_settings_wiredgram_preferences_about());
 }
@@ -299,6 +342,32 @@ void BuildWiredGramGeneralSectionContent(SectionBuilder &builder) {
 	BuildRegistrationDateSection(builder);
 	BuildHiddenParticipantsSection(builder);
 	BuildGeneralPreferencesSection(builder);
+	builder.addSkip();
+	builder.addSubsectionTitle({
+		.id = u"wiredgram/general/experimental"_q,
+		.title = tr::lng_wiredgram_experimental(),
+	});
+	AddPreference(
+		builder,
+		WiredGram::kRoundSeek,
+		tr::lng_wiredgram_round_seek());
+	AddPreference(
+		builder,
+		WiredGram::kBulkDelete,
+		tr::lng_wiredgram_bulk_delete());
+	AddPreference(
+		builder,
+		WiredGram::kGameePhotos,
+		tr::lng_wiredgram_gamee_photos());
+	builder.addDividerText(tr::lng_wiredgram_gamee_warning());
+	AddPreference(
+		builder,
+		WiredGram::kLargeOnline,
+		tr::lng_wiredgram_large_online());
+	AddPreference(
+		builder,
+		WiredGram::kAndroidWebview,
+		tr::lng_wiredgram_android_webview());
 }
 
 class WiredGramGeneral final : public Section<WiredGramGeneral> {

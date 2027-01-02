@@ -9648,6 +9648,37 @@ void OverlayWidget::updateHeader() {
 		}
 	}
 	_headerHasLink = computeOverviewType() != std::nullopt;
+	if (_photo && (_message || !_photo->hasVideo())) {
+		if (const auto view = _photo->activeMediaView()) {
+			const auto bytes = view->imageBytes(Data::PhotoSize::Large);
+			static const auto headers = std::array{
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010100000100010000FFDB004300090607"), u"iOS"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010101004800480000FFE201D84943435F50524F46494C45"), u"Android"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A464946000101010078"), u"Desktop Windows"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A464946000101010060"), u"Desktop Windows"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010101004800480000FFE201DB"), u"Desktop Windows"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010101004800480000FFDB00"), u"Linux / Unigram"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010101004800480000FFE202284943435F50524F46494C450001010000021800000000"), u"Android"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A4649460001010101"), u"Desktop macOS"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010101009000900000FFE201DB"), u"Desktop macOS"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010100000100010000FFDB004300090606"), u"macOS"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010100000100010000FFDB004300080606"), u"macOS"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010101009000900000FFDB004300"), u"macOS"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010101004800480000FFE201F04943435F50524F46494C45"), u"Desktop Linux"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010101004800480000FFE202284943435F50524F46494C45000101000002186170706C"), u"iOS"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010101004800480000FFE202184943435F50524F46494C45"), u"Android"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010101004800480000FFE202404943435F50524F46494C45"), u"Android"_q },
+				std::pair{ QByteArray::fromHex("FFD8FFE000104A46494600010100004800480000FFC000110801"), u"iOS"_q },
+			};
+			for (const auto &[prefix, platform] : headers) {
+				if (bytes.startsWith(prefix)) {
+					_headerText += u" ("_q + tr::lng_wiredgram_platform(tr::now)
+						+ u": "_q + platform + ')';
+					break;
+				}
+			}
+		}
+	}
 	auto hwidth = st::mediaviewThickFont->width(_headerText);
 	if (hwidth > width() / 3) {
 		hwidth = width() / 3;

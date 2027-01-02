@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/core_settings.h"
+#include "QtCore/QFile"
+#include "wiredgram/wiredgram_settings.h"
 
 #include "base/platform/base_platform_info.h"
 #include "calls/group/calls_group_common.h"
@@ -1604,6 +1606,12 @@ QString Settings::getSoundPath(const QString &key) const {
 	auto it = _soundOverrides.find(key);
 	if (it != _soundOverrides.end()) {
 		return it->second;
+	}
+	if (WiredGram::kMaterialSounds.enabled()) {
+		const auto path = u":/sounds/materialgram/"_q + key + u".mp3"_q;
+		if (QFile::exists(path)) {
+			return path;
+		}
 	}
 	return u":/sounds/"_q + key + u".mp3"_q;
 }

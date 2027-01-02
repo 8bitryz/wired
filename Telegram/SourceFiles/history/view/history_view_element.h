@@ -496,6 +496,7 @@ public:
 	[[nodiscard]] virtual bool embedReactionsInBubble() const;
 
 	[[nodiscard]] not_null<ElementDelegate*> delegate() const;
+	void preloadMedia() const;
 	[[nodiscard]] not_null<HistoryItem*> data() const;
 	[[nodiscard]] not_null<History*> history() const;
 	[[nodiscard]] Media *media() const;

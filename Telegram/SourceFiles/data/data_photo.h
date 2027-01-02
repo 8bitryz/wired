@@ -54,6 +54,7 @@ public:
 
 	void automaticLoadSettingsChanged();
 
+	[[nodiscard]] int32 datacenterId() const { return _dc; }
 	[[nodiscard]] TimeId date() const;
 	[[nodiscard]] bool loading() const;
 	[[nodiscard]] bool displayLoading() const;

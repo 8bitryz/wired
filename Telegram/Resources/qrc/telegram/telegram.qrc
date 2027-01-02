@@ -101,4 +101,7 @@
     <file alias="default_shortcuts-custom.json">../../default_shortcuts-custom.json</file>
     <file alias="io.github.batyka2001.wiredgram.desktop">../../../../lib/xdg/io.github.batyka2001.wiredgram.desktop</file>
   </qresource>
+  <qresource prefix="/langs">
+    <file alias="wiredgram_ru.strings">../../langs/wiredgram_ru.strings</file>
+  </qresource>
 </RCC>

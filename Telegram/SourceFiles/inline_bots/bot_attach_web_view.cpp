@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "inline_bots/bot_attach_web_view.h"
+#include "wiredgram/wiredgram_settings.h"
 
 #include "api/api_blocked_peers.h"
 #include "api/api_common.h"
@@ -117,6 +118,12 @@ namespace {
 constexpr auto kProlongTimeout = 60 * crl::time(1000);
 constexpr auto kRefreshBotsTimeout = 60 * 60 * crl::time(1000);
 constexpr auto kPopularAppBotsLimit = 100;
+
+[[nodiscard]] MTPstring WebViewPlatform() {
+	return MTP_string(WiredGram::kAndroidWebview.enabled()
+		? "android"
+		: "tdesktop");
+}
 
 [[nodiscard]] bool LocalUriRequiresUserAction(
 		not_null<Main::Session*> session,
@@ -1253,7 +1260,7 @@ void WebViewInstance::requestButton() {
 		MTP_bytes(_button.url),
 		MTP_string(_button.startCommand),
 		MTP_dataJSON(MTP_bytes(botThemeParams().json)),
-		MTP_string("tdesktop"),
+		WebViewPlatform(),
 		action.mtpReplyTo(),
 		(action.options.sendAs
 			? action.options.sendAs->input()
@@ -1288,7 +1295,7 @@ void WebViewInstance::requestSimple() {
 		MTP_bytes(_button.url),
 		MTP_string(_button.startCommand),
 		MTP_dataJSON(MTP_bytes(botThemeParams().json)),
-		MTP_string("tdesktop")
+		WebViewPlatform()
 	)).done([=](const MTPWebViewResult &result) {
 		show({
 			.result = ParseWebViewResult(result),
@@ -1316,7 +1323,7 @@ void WebViewInstance::requestMain() {
 		_bot->inputUser(),
 		MTP_string(_button.startCommand),
 		MTP_dataJSON(MTP_bytes(botThemeParams().json)),
-		MTP_string("tdesktop")
+		WebViewPlatform()
 	)).done([=](const MTPWebViewResult &result) {
 		show({
 			.result = ParseWebViewResult(result),
@@ -1344,7 +1351,7 @@ void WebViewInstance::requestApp(bool allowWrite) {
 		MTP_inputBotAppID(MTP_long(app->id), MTP_long(app->accessHash)),
 		MTP_string(_appStartParam),
 		MTP_dataJSON(MTP_bytes(botThemeParams().json)),
-		MTP_string("tdesktop")
+		WebViewPlatform()
 	)).done([=](const MTPWebViewResult &result) {
 		_requestId = 0;
 		show({
@@ -1367,7 +1374,7 @@ void WebViewInstance::requestChatJoin() {
 		MTP_flags(Flag::f_theme_params),
 		MTP_long(join.queryId),
 		MTP_dataJSON(MTP_bytes(botThemeParams().json)),
-		MTP_string("tdesktop")
+		WebViewPlatform()
 	)).done([=](const MTPWebViewResult &result) {
 		_requestId = 0;
 		show({
