@@ -26,6 +26,12 @@ jobs:
           git config --global core.longpaths true
           Remove-Item C:\Android\android-sdk, C:\ghcup, C:\vcpkg, C:\Miniconda, C:\msys64 -Recurse -Force -ErrorAction SilentlyContinue
           Get-PSDrive C
+      - name: Reserve virtual memory for MSVC and the linker
+        uses: al-cheb/configure-pagefile-action@b158448acc98bbaeed7513afc5c84229405b33ad
+        with:
+          disk-root: 'C:'
+          minimum-size: 12GB
+          maximum-size: 20GB
       - uses: actions/checkout@v7
         with:
           path: wired
