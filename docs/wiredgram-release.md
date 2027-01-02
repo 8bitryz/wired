@@ -19,9 +19,9 @@ only when both credentials are valid in format. Pull requests and builds
 without release credentials use Debug with the Telegram test API. The Linux
 Debug job runs a disposable Material You scenario.
 
-A release needs passing native checks and both platform builds. The final job
-publishes the portable Windows x64 ZIP, the Linux x86_64 tarball, a Flatpak
-bundle and SHA256SUMS at the exact workflow commit. The build number is the
+A release requires successful native checks and a Linux x86_64 build.
+The final job publishes a Linux tarball, a Flatpak bundle and SHA256SUMS
+at the exact workflow commit. The build number is the
 GitHub Actions run number. Verify downloaded files with
 `sha256sum --check SHA256SUMS` from the directory containing all three files.
 Install the bundle with `flatpak install --user WiredGram-x86_64.flatpak`.
