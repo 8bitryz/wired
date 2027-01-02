@@ -79,7 +79,7 @@ jobs:
             Libraries/win64
             ThirdParty
           key: ${{ steps.libraries.outputs.cache-primary-key }}
-      - name: Build Windows x64
+      - name: Configure Windows x64
         working-directory: wired
         shell: cmd
         env:
@@ -91,9 +91,26 @@ jobs:
           if "%WIREDGRAM_CONFIG%"=="Release" set API=-D TDESKTOP_API_TEST=OFF -D TDESKTOP_API_ID=%API_ID% -D TDESKTOP_API_HASH=%API_HASH%
           python .agents\skills\process-inbox\scripts\workspace.py build-wait
           call Telegram\configure.bat x64 %API% -D CMAKE_CONFIGURATION_TYPES=%WIREDGRAM_CONFIG% -D DESKTOP_APP_ENABLE_LTO=OFF -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= || exit /b 1
-          python .agents\skills\process-inbox\scripts\workspace.py build-wait
-          cmake --build out --config %WIREDGRAM_CONFIG% --target Telegram --parallel 3 || exit /b 1
-          if not exist out\%WIREDGRAM_CONFIG%\WiredGram.exe exit /b 1
+      - name: Compile Windows with bounded MSVC concurrency
+        working-directory: wired
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $log = Join-Path $env:RUNNER_TEMP 'msbuild.log'
+          foreach ($workers in 2, 1) {
+            $env:_CL_ = "/MP$workers"
+            python .agents\skills\process-inbox\scripts\workspace.py build-wait
+            cmake --build out --config $env:WIREDGRAM_CONFIG --target Telegram --parallel 1 2>&1 | Tee-Object -FilePath $log
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($workers -eq 1 -or !(Select-String -Quiet -Path $log -Pattern 'C1060|C1076|C3859|LNK1102')) {
+              throw "Windows compilation failed"
+            }
+            Start-Sleep -Seconds 120
+          }
+          if (!(Test-Path "out/$env:WIREDGRAM_CONFIG/WiredGram.exe")) {
+            throw "Missing WiredGram.exe"
+          }
       - if: env.WIREDGRAM_CONFIG == 'Release'
         run: Compress-Archive wired/out/Release/WiredGram.exe WiredGram-windows-x64.zip
       - uses: actions/upload-artifact@v7
