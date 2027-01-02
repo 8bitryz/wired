@@ -357,6 +357,11 @@ wiredgram_add_unit_test(test_wiredgram_wallpaper_seed
         Qt6::Gui
 )
 
+if (NOT WIREDGRAM_STANDALONE_TESTS)
+    target_compile_definitions(test_wiredgram_wallpaper_seed PRIVATE WIREDGRAM_TEST_CRL)
+    target_link_libraries(test_wiredgram_wallpaper_seed PRIVATE desktop-app::lib_crl)
+endif()
+
 add_custom_target(wiredgram_tests
     DEPENDS ${WIREDGRAM_TEST_TARGETS}
 )

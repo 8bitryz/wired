@@ -14,10 +14,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wiredgram/wiredgram_material_you_settings.h"
 #include "wiredgram/wiredgram_os_appearance.h"
 
+#ifdef WIREDGRAM_TEST_CRL
+#include <crl/crl_on_main.h>
+#endif
+
+#include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
+#include <QtCore/QEventLoop>
 #include <QtCore/QFile>
 #include <QtCore/QTemporaryDir>
+#include <QtCore/QTimer>
 #include <QtGui/QColor>
 #include <QtGui/QImage>
 
@@ -656,18 +663,19 @@ Image=file:///tmp/primary%20wall.png
 	providerOwned->setPath(wallPath);
 
 	const auto mainThreadId = std::this_thread::get_id();
-	auto ranOffMainThread = std::atomic<bool>(false);
+	auto ranOffMainThread = std::make_shared<std::atomic<bool>>(false);
 
 	auto service = WallpaperSeedService(
 		std::move(providerOwned),
 		CreateDefaultWallpaperScheduler(),
-		[&](const QString &path) {
+		[mainThreadId, ranOffMainThread](const QString &path) {
 			if (std::this_thread::get_id() != mainThreadId) {
-				ranOffMainThread.store(true, std::memory_order_release);
+				ranOffMainThread->store(true, std::memory_order_release);
 			}
 			return ExtractWallpaperSeedFromFile(path);
 		});
 
+	auto loop = QEventLoop();
 	auto receivedSeed = std::optional<Argb>();
 	auto receivedOnMain = false;
 	auto lifetime = rpl::lifetime();
@@ -675,14 +683,19 @@ Image=file:///tmp/primary%20wall.png
 	) | rpl::on_next([&](std::optional<Argb> seed) {
 		receivedSeed = seed;
 		receivedOnMain = (std::this_thread::get_id() == mainThreadId);
+		loop.quit();
 	}, lifetime);
 
 	service.requestRefresh(false, WallpaperRefreshMode::Immediate);
+	if (!receivedOnMain) {
+		QTimer::singleShot(10000, &loop, &QEventLoop::quit);
+		loop.exec();
+	}
 
 	return FirstFailure({
 		ExpectTrue(
 			"quantization ran on a non-UI worker thread",
-			ranOffMainThread.load(std::memory_order_acquire)),
+			ranOffMainThread->load(std::memory_order_acquire)),
 		ExpectTrue(
 			"result delivered back on the main thread",
 			receivedOnMain && receivedSeed.has_value()),
@@ -899,7 +912,15 @@ Image=file:///tmp/primary%20wall.png
 
 } // namespace
 
-int main() {
+int main(int argc, char *argv[]) {
+	auto app = QCoreApplication(argc, argv);
+#ifdef WIREDGRAM_TEST_CRL
+	crl::init_main_queue([](void (*call)(void*), void *argument) {
+		QTimer::singleShot(0, QCoreApplication::instance(), [=] {
+			call(argument);
+		});
+	});
+#endif
 	return Test::NamedChecks::Run({
 		{
 			"wallpaper-seed.synthetic-image-extraction-and-downscale",
