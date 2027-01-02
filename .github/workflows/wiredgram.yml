@@ -67,7 +67,9 @@ jobs:
       TDESKTOP_API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
 
   release:
-    needs: [checks, linux, windows]
+    needs: [checks, linux]
+    outputs:
+      tag: ${{ steps.publish.outputs.tag }}
     if: needs.checks.outputs.publish == 'yes'
     runs-on: ubuntu-latest
     permissions:
@@ -78,15 +80,39 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
+          name: linux
           path: dist
-          merge-multiple: true
-      - name: Publish binaries and checksums
+      - name: Publish Linux binaries and checksums
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(awk '$1 == "AppVersionStr" {print $2}' Telegram/build/version)
           test -n "$version"
+          tag="v$version.$GITHUB_RUN_NUMBER"
           cd dist
-          sha256sum WiredGram-linux-x86_64.tar.xz WiredGram-x86_64.flatpak WiredGram-windows-x64.zip > SHA256SUMS
-          gh release create "v$version.$GITHUB_RUN_NUMBER" ./* --target "$GITHUB_SHA" \
+          tar -tJf WiredGram-linux-x86_64.tar.xz | grep -Fx WiredGram
+          test -s WiredGram-x86_64.flatpak
+          sha256sum WiredGram-linux-x86_64.tar.xz WiredGram-x86_64.flatpak > SHA256SUMS
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          gh release create "$tag" ./* --target "$GITHUB_SHA" \
             --title "WiredGram $version (build $GITHUB_RUN_NUMBER)" --generate-notes
+
+  publish-windows:
+    needs: [release, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+      - name: Attach Windows archive and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          zip=WiredGram-windows-x64.zip
+          unzip -t "$zip"
+          sha256sum "$zip" > "$zip.sha256"
+          gh release upload "$TAG" "$zip" "$zip.sha256" --repo "$GITHUB_REPOSITORY" --clobber

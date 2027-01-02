@@ -64,7 +64,7 @@ jobs:
               python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
               cmake --build out --config "$CONFIG" --target run_wiredgram_tests
               python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
-              cmake --build out --config "$CONFIG" --target Telegram
+              cmake --build out --config "$CONFIG" --target Telegram -- -k 0
               ccache --show-stats
               test -x "out/$CONFIG/WiredGram"
               strip -o out/WiredGram "out/$CONFIG/WiredGram"
