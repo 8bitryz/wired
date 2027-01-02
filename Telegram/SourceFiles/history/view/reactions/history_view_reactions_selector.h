@@ -176,7 +176,6 @@ private:
 	void paintFadingExpandIcon(QPainter &p, float64 progress);
 	void paintExpanded(QPainter &p);
 	void paintNonTransparentExpandRect(QPainter &p, const QRect &) const;
-	void paintBubble(QPainter &p, int innerWidth);
 	void paintBackgroundToBuffer();
 
 	ExpandingRects updateExpandingRects(float64 progress);
@@ -233,7 +232,6 @@ private:
 	float64 _appearOpacity = 0.;
 	QRect _inner;
 	QRect _outer;
-	QRect _outerWithBubble;
 	QImage _expandIconCache;
 	QImage _aboutCache;
 	QMargins _padding;

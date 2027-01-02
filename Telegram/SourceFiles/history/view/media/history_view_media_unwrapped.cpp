@@ -86,7 +86,7 @@ QSize UnwrappedMedia::countCurrentSize(int newWidth) {
 	if (_parent->hasRightLayout()) {
 		const auto infoHeight = bottomInfoHeight();
 		const auto minimal = std::min(
-			st::largeEmojiSize + 2 * st::largeEmojiOutline,
+			st::largeEmojiSize,
 			_contentSize.height());
 		accumulate_max(
 			newHeight,

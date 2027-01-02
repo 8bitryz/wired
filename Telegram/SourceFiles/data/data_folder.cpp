@@ -267,7 +267,7 @@ void Folder::paintUserpic(
 		const style::color *overrideBg,
 		const style::color *overrideFg) const {
 	p.setPen(Qt::NoPen);
-	p.setBrush(overrideBg ? *overrideBg : st::historyPeerArchiveUserpicBg);
+	p.setBrush(overrideBg ? *overrideBg : st::sideBarBg);
 	{
 		auto hq = PainterHighQualityEnabler(p);
 		p.drawEllipse(x, y, size, size);

@@ -50,7 +50,6 @@ PanelAskPassword::PanelAskPassword(
 	tr::lng_passport_password_placeholder())
 , _submit(this, tr::lng_passport_next(), st::passportPasswordSubmit)
 , _forgot(this, tr::lng_signin_recover(tr::now), st::defaultLinkButton) {
-	_submit->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
 	connect(_password, &Ui::PasswordInput::submitted, this, [=] {
 		submit();
 	});
@@ -231,7 +230,6 @@ void PanelNoPassword::refreshBottom() {
 				tr::lng_passport_password_create(),
 				st::defaultBoxButton),
 			style::al_top);
-		button->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
 		button->addClickHandler([=] {
 			_controller->setupPassword();
 		});

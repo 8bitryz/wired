@@ -8,9 +8,13 @@ A custom fork of Telegram Desktop maintained as a clean feature-commit branch ov
 This custom Telegram Desktop fork with its own application identity, separate data directory, and `inugram`-style icon featuring katakana `ワ/` on a Material You green background.
 _Avoid_: patchset, mod, custom client
 
+**Materialgram Appearance**:
+The visual style of **WiredGram** that matches Materialgram across the interface, including typography, scale, spacing, rounded corners, icons and message shapes.
+_Avoid_: recolor, palette swap
+
 **Material You Theme**:
-A dynamic light or dark color palette derived from the operating system accent or wallpaper, or from a user-chosen seed color, with a graceful fallback where platform accent extraction is unavailable.
-_Avoid_: Material redesign, Material widgets
+Either of the two built-in Materialgram color schemes, Day and Tinted, with a preset, custom or system accent. Switching themes preserves the typography and shapes of **Materialgram Appearance**.
+_Avoid_: wallpaper generator, Material widgets
 
 **Ghost Mode**:
 A client-side privacy mode that suppresses outgoing read receipts, typing/online presence, and story views, with optional send-read-on-action behavior.

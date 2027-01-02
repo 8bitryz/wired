@@ -87,7 +87,7 @@ void Invoice::fillFromData(not_null<Data::Invoice*> invoice) {
 			EntityType::Bold,
 			0,
 			int(statusText.text.size()) });
-		statusText.text += ' ' + Ui::Text::Upper(labelText());
+		statusText.text += ' ' + labelText();
 		_status.setMarkedText(
 			st::defaultTextStyle,
 			statusText,

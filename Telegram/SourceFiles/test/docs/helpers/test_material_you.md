@@ -19,11 +19,9 @@ WIREDGRAM_TEST_MATERIAL_YOU=1 out/Debug/WiredGram -many -workdir "$profile" -tes
 cat "$profile/test_evidence/test_log.txt"
 ```
 
-Check the final scenario verdict and completion marker. The checks exercise
-the same controller as Appearance settings, palette notifications, the
-default chat background, custom wallpaper, night switching, independent
-chat and window palettes, preview cancellation and confirmed theme changes.
-A bundled theme copied to a temporary file exercises local import. A cloud
-identifier on a bundled theme exercises cloud precedence without a download.
-The standalone lifecycle suite supplies simulated OS accent notifications.
+Check the final scenario verdict and completion marker. The scenario verifies
+the initial Day or Tinted theme, system mode and accent defaults, card order,
+accent choices, both window colors, retention of Classic after switching modes
+and cancelling a preview. It confirms local
+and cloud themes using a temporary file and a synthetic cloud identifier.
 Discard the disposable directory after reviewing the evidence.

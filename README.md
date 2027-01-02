@@ -17,7 +17,7 @@ wiredgram is built for daily Telegram Desktop users who want privacy controls, v
 what you get:
 - **isolated identity** — separate `WiredGram` app identity and isolated `tdata` directory so it runs cleanly side-by-side with official Telegram Desktop
 - **no account ceiling** — sign in to as many accounts as you need without the 3/6 account cap or upsell prompts
-- **Material You Theme** — dynamic light and dark palettes derived from your OS accent/wallpaper or a chosen seed color, with graceful cross-platform fallbacks
+- **Material You Theme** — Materialgram typography, rounded controls and icons with Day and Tinted themes in Settings → Chat Settings → Themes. Choose a preset, custom color or the system accent.
 - **Ghost Mode & Message Archive** — suppress read receipts, typing/online presence, and story views (with optional send-read-on-reply), and preserve deleted messages and edit history locally
 - **Local Premium** — client-side Premium UI unlocks (no sponsored messages, relaxed client-enforced limits) without touching server-enforced features
 - **Registration Date Estimate & Hidden Participants** — approximate account creation month in profiles and passive discovery of members in hidden-member groups
@@ -53,7 +53,7 @@ cd wiredgram
 
 - [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) (GPL-3.0 + OpenSSL) — upstream codebase
 - [Inugram](https://github.com/teidesu/inugram) (MIT) — inspiration for the README tone, minimalist `ワ/` icon grammar, and stackable `.icons` Icon Pack architecture
-- [materialgram](https://github.com/kukuruzka165/materialgram) (GPL-3.0) — desktop Material You Theme inspiration
+- [materialgram](https://github.com/kukuruzka165/materialgram) (GPL-3.0) — source of the built-in Day and Tinted themes, Material icons, styles and effects
 - [exDesktop](https://github.com/metawka/exDesktop) (GPL-3.0 + Section 7 Additional Terms) — inspiration and reference for desktop privacy, archive, and Icon Pack integrations; credited per Section 7 with no exDesktop branding or services
 - **Solar** Icon Pack by Damir Tuarshev ([@r4in80w](https://t.me/r4in80w), [480 Design](https://github.com/480-Design/Solar-Icon-Set)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (adapted and bundled as a desktop `.icons` pack; see [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES))
 

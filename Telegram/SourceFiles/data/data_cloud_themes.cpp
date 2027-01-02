@@ -9,7 +9,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_premium.h"
 #include "apiwrap.h"
-#include "core/application.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
 #include "data/data_file_origin.h"
@@ -327,11 +326,11 @@ void CloudThemes::applyUpdate(const MTPTheme &theme) {
 	theme.match([&](const MTPDtheme &data) {
 		const auto cloud = CloudTheme::Parse(_session, data, true);
 		const auto &object = Window::Theme::Background()->themeObject();
-		if (cloud.id != object.cloud.id || Core::App().materialYouEnabled()) {
+		if (cloud.id != object.cloud.id) {
 			return;
 		} else if (cloud.documentId
 			&& (cloud.documentId != object.cloud.documentId)) {
-			applyFromDocument(cloud, true);
+			applyFromDocument(cloud);
 			return;
 		} else if (cloud.settings.empty()) {
 			return;
@@ -408,15 +407,10 @@ void CloudThemes::showPreview(
 	}
 }
 
-void CloudThemes::applyFromDocument(
-		const CloudTheme &cloud,
-		bool automatic) {
+void CloudThemes::applyFromDocument(const CloudTheme &cloud) {
 	const auto document = _session->data().document(cloud.documentId);
 	loadDocumentAndInvoke(_updatingFrom, cloud, document, [=](
 			std::shared_ptr<Data::DocumentMedia> media) {
-		if (automatic && Core::App().materialYouEnabled()) {
-			return;
-		}
 		const auto document = media->owner();
 		auto preview = Window::Theme::PreviewFromFile(
 			media->bytes(),

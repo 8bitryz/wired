@@ -39,8 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/themes/window_themes_chat.h"
 #include "window/themes/window_themes_embedded.h"
 #include "window/window_controller.h"
-#include "wiredgram/wiredgram_material_you_controller.h"
-#include "wiredgram/wiredgram_material_you_palette.h"
+#include "wiredgram/wiredgram_settings.h"
 
 #include <QtCore/QBuffer>
 #include <QtCore/QJsonDocument>
@@ -54,8 +53,17 @@ namespace Theme {
 namespace {
 
 constexpr auto kBackgroundSizeLimit = 25 * 1024 * 1024;
+constexpr auto kDayThemeFile = ":/gui/day-blue.tdesktop-theme"_cs;
 constexpr auto kNightThemeFile = ":/gui/night.tdesktop-theme"_cs;
 constexpr auto kDarkValueThreshold = 0.5;
+
+[[nodiscard]] QString DefaultDayPath() {
+	return WiredGram::Settings::Global().boolValue(
+		WiredGram::Settings::Section::MaterialYou,
+		u"classic")
+		? QString()
+		: kDayThemeFile.utf16();
+}
 
 struct Applying {
 	Saved data;
@@ -65,14 +73,6 @@ struct Applying {
 
 base::NeverFreedPointer<ChatBackground> GlobalBackground;
 Applying GlobalApplying;
-
-[[nodiscard]] WiredGram::MaterialYou::ThemeOrigin OriginOf(
-		const Object &object) {
-	return {
-		.embeddedPath = IsEmbeddedTheme(object.pathAbsolute),
-		.cloud = (object.cloud.id != 0),
-	};
-}
 
 inline bool AreTestingTheme() {
 	return !GlobalApplying.paletteForRevert.isEmpty();
@@ -586,6 +586,22 @@ void ChatBackground::start() {
 
 	initialRead();
 
+	auto &settings = WiredGram::Settings::Global();
+	const auto section = WiredGram::Settings::Section::MaterialYou;
+	const auto generated = settings.boolValue(section, u"enabled");
+	const auto current = CurrentEmbeddedType();
+	if (current && (generated
+		|| (*current == EmbeddedType::Default && !nightMode()
+			&& !DefaultDayPath().isEmpty()))) {
+		ApplyDefaultWithPath(nightMode()
+			? NightThemePath()
+			: kDayThemeFile.utf16());
+		KeepApplied();
+	}
+	if (generated) {
+		settings.setBool(section, u"enabled"_q, false);
+	}
+
 	Core::App().domain().activeSessionValue(
 	) | rpl::filter([=](Main::Session *session) {
 		return session != _session;
@@ -641,8 +657,7 @@ void ChatBackground::start() {
 		const auto &settings = Core::App().settings();
 		if (!settings.systemAccentColorEnabled()
 			|| _themeObject.cloud.id
-			|| editingTheme()
-			|| Core::App().materialYouEnabled()) {
+			|| editingTheme()) {
 			return;
 		}
 		const auto path = _themeObject.pathAbsolute;
@@ -667,9 +682,6 @@ void ChatBackground::refreshThemeWatcher() {
 			_themeWatcher.get(),
 			&QFileSystemWatcher::fileChanged,
 			[](const QString &path) {
-			if (Core::App().materialYouEnabled()) {
-				return;
-			}
 			Apply(path);
 			KeepApplied();
 		});
@@ -941,9 +953,6 @@ void ChatBackground::adjustPaletteUsingColor(QColor color) {
 }
 
 std::optional<QColor> ChatBackground::colorForFill() const {
-	if (_materialYouFill && !AreTestingTheme() && usesEmbeddedPaper()) {
-		return _materialYouFill;
-	}
 	return !_prepared.isNull()
 		? imageMonoColor()
 		: (!_gradient.isNull() || _paper.backgroundColors().empty())
@@ -1121,82 +1130,6 @@ void ChatBackground::restoreAdjustableColors() {
 	}
 }
 
-bool ChatBackground::usesEmbeddedPaper() const {
-	return OriginOf(_themeObject).usesEmbeddedPaper(
-		Data::IsDefaultWallPaper(_paper)
-			&& (_paper.key() == Data::DefaultWallPaper().key()),
-		Data::IsThemeWallPaper(_paper));
-}
-
-void ChatBackground::applyMaterialYouAdjustableColors() {
-	saveAdjustableColors();
-	if (usesEmbeddedPaper()) {
-		_updates.fire({ BackgroundUpdate::Type::Changed, tile() });
-		return;
-	}
-	if (!started() || !adjustPaletteRequired()) {
-		return;
-	}
-	if ((_prepared.isNull() || _paper.isPattern())
-		&& !_paper.backgroundColors().empty()) {
-		adjustPaletteUsingColors(_paper.backgroundColors());
-	} else if (!_prepared.isNull()) {
-		adjustPaletteUsingBackground(_prepared);
-	}
-}
-
-void ChatBackground::restoreEmbeddedThemeForCurrentPolarity() {
-	_materialYouFill.reset();
-	const auto night = _nightMode;
-	const auto path = night ? NightThemePath() : QString();
-	if (!started()) {
-		auto palette = style::palette();
-		palette.finalize();
-		if (night) {
-			auto instance = Instance();
-			if (LoadFromFile(
-					path,
-					&instance,
-					nullptr,
-					nullptr,
-					ColorizerForTheme(path))) {
-				palette = instance.palette;
-			}
-		} else {
-			palette.reset(ColorizerForTheme(QString()));
-		}
-		style::main_palette::apply(palette);
-		saveAdjustableColors();
-		style::NotifyPaletteChanged();
-		return;
-	}
-
-	const auto preserveWallpaper = !usesEmbeddedPaper()
-		&& !Data::IsThemeWallPaper(_paper)
-		&& !Data::details::IsTestingThemeWallPaper(_paper)
-		&& !Data::details::IsTestingDefaultWallPaper(_paper)
-		&& !Data::details::IsTestingEditorWallPaper(_paper);
-	auto savedPaper = Data::details::UninitializedWallPaper();
-	auto savedOriginal = QImage();
-	auto savedTile = false;
-	if (preserveWallpaper) {
-		savedPaper = _paper;
-		savedOriginal = _original;
-		savedTile = tile();
-	}
-
-	if (AreTestingTheme()) {
-		ClearApplying();
-	}
-	ApplyDefaultWithPath(path);
-	KeepApplied();
-
-	if (preserveWallpaper) {
-		set(savedPaper, std::move(savedOriginal));
-		setTile(savedTile);
-	}
-}
-
 void ChatBackground::setTestingTheme(Instance &&theme) {
 	style::main_palette::apply(theme.palette);
 	saveAdjustableColors();
@@ -1253,11 +1186,14 @@ void ChatBackground::applyDefaultThemeAccentColorizer() {
 }
 
 void ChatBackground::keepApplied(const Object &object, bool write) {
-	if (write && OriginOf(object).external()) {
-		Core::App().materialYou().disableForExternalTheme();
-		_materialYouFill.reset();
-	}
 	setThemeObject(object);
+	if (!nightMode()) {
+		WiredGram::Settings::Global().setBool(
+			WiredGram::Settings::Section::MaterialYou,
+			u"classic"_q,
+			!object.cloud.id && object.pathAbsolute.isEmpty()
+				&& object.content.isEmpty());
+	}
 	if (Data::details::IsTestingEditorWallPaper(_paper)) {
 		setPaper(Data::CustomWallPaper());
 		_themeImage = QImage();
@@ -1353,14 +1289,6 @@ void ChatBackground::reapplyWithNightMode(
 	}
 	const auto settingExactTheme = themePath.has_value();
 	const auto nightModeChanged = (newNightMode != _nightMode);
-	if (nightModeChanged && !settingExactTheme && _materialYouFill) {
-		const auto tiled = tile();
-		_nightMode = newNightMode;
-		(_nightMode ? _tileNightValue : _tileDayValue) = tiled;
-		Local::writeSettings();
-		_updates.fire({ BackgroundUpdate::Type::ApplyingTheme, tiled });
-		return;
-	}
 	const auto oldNightMode = _nightMode;
 	_nightMode = newNightMode;
 	auto read = settingExactTheme ? Saved() : Local::readThemeAfterSwitch();
@@ -1391,7 +1319,7 @@ void ChatBackground::reapplyWithNightMode(
 	if (!alreadyOnDisk) {
 		path = themePath
 			? *themePath
-			: (newNightMode ? NightThemePath() : QString());
+			: (newNightMode ? NightThemePath() : DefaultDayPath());
 		ApplyDefaultWithPath(path);
 	}
 
@@ -1641,52 +1569,8 @@ void ToggleNightModeWithConfirmation(
 
 void ResetToSomeDefault() {
 	Background()->reapplyWithNightMode(
-		IsNightMode() ? NightThemePath() : QString(),
+		IsNightMode() ? NightThemePath() : kDayThemeFile.utf16(),
 		IsNightMode());
-}
-
-void ApplyMaterialYouPalette(
-		const WiredGram::MaterialYou::GeneratedPalette &generated,
-		const WiredGram::MaterialYou::PaletteRequest &request) {
-	auto reference = style::palette();
-	reference.finalize();
-	if (request.dark) {
-		auto instance = Instance();
-		if (LoadFromFile(
-				NightThemePath(),
-				&instance,
-				nullptr,
-				nullptr,
-				style::colorizer())) {
-			reference = instance.palette;
-		}
-	}
-
-	auto palette = style::palette();
-	palette.finalize();
-	palette = reference;
-	WiredGram::MaterialYou::ApplyGeneratedPalette(palette, generated);
-	Ui::EnsureBubblesReadable(palette, {
-		.dark = request.dark,
-		.reference = &reference,
-	});
-
-	const auto fill = QColor::fromRgba(generated.defaultChatBackground);
-	if (AreTestingTheme()) {
-		GlobalApplying.paletteForRevert = palette.save();
-		Background()->_materialYouFill = fill;
-		return;
-	}
-	style::main_palette::apply(palette);
-	if (GlobalBackground) {
-		Background()->_materialYouFill = fill;
-		Background()->applyMaterialYouAdjustableColors();
-	}
-	style::NotifyPaletteChanged();
-}
-
-void RestoreEmbeddedThemeForCurrentPolarity() {
-	Background()->restoreEmbeddedThemeForCurrentPolarity();
 }
 
 bool LoadFromFile(

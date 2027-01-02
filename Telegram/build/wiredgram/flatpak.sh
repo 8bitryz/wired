@@ -7,7 +7,8 @@ id=io.github.batyka2001.wiredgram
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 app=$work/app
-install -Dm755 "$binary" "$app/files/bin/WiredGram"
+install -Dm755 "$binary" "$app/files/libexec/WiredGram"
+install -Dm755 Telegram/build/wiredgram/flatpak-launch.sh "$app/files/bin/WiredGram"
 install -Dm644 "lib/xdg/$id.desktop" "$app/files/share/applications/$id.desktop"
 install -Dm644 "lib/xdg/$id.metainfo.xml" "$app/files/share/metainfo/$id.metainfo.xml"
 install -Dm644 Telegram/Resources/art/logo_256.png "$app/files/share/icons/hicolor/256x256/apps/$id.png"
@@ -21,6 +22,8 @@ sdk=org.freedesktop.Sdk/x86_64/25.08
 META
 flatpak build-finish --command=WiredGram --share=network --share=ipc \
   --socket=wayland --socket=fallback-x11 --socket=pulseaudio --device=dri \
+  --filesystem=~/.icons:ro \
+  --env=XCURSOR_PATH=~/.icons:/run/host/user-share/icons:/run/host/share/icons:/usr/share/icons:/usr/share/pixmaps \
   --filesystem=xdg-download --talk-name=org.kde.StatusNotifierWatcher "$app"
 flatpak build-export --disable-sandbox "$work/repo" "$app" stable
 flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \

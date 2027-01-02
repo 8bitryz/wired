@@ -2282,8 +2282,6 @@ PRIVATE
     settings/sections/settings_websites.h
     settings/sections/settings_wiredgram.cpp
     settings/sections/settings_wiredgram.h
-    settings/sections/settings_wiredgram_appearance.cpp
-    settings/sections/settings_wiredgram_appearance.h
     settings/sections/settings_wiredgram_general.cpp
     settings/sections/settings_wiredgram_general.h
     settings/sections/settings_wiredgram_icon_packs.cpp

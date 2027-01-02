@@ -123,9 +123,6 @@ public:
 	QPoint resolveCustomInfoRightBottom() const override;
 	QString additionalInfoString() const override;
 
-	bool skipBubbleTail() const override {
-		return isRoundedInBubbleBottom();
-	}
 	bool isReadyForOpen() const override;
 
 	bool hasHeavyPart() const override;

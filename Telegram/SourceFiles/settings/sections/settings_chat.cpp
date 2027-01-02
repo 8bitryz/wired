@@ -722,7 +722,13 @@ void BuildThemeOptionsSection(SectionBuilder &builder) {
 	builder.addSubsectionTitle({
 		.id = u"chat/themes"_q,
 		.title = tr::lng_settings_themes(),
-		.keywords = { u"themes"_q, u"appearance"_q, u"dark"_q, u"light"_q },
+		.keywords = {
+			u"themes"_q,
+			u"appearance"_q,
+			u"dark"_q,
+			u"light"_q,
+			u"material you"_q,
+		},
 		.icon = { &st::menuIconPalette },
 	});
 	builder.addSkip(st::settingsThemesTopSkip);

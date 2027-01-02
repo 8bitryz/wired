@@ -369,7 +369,6 @@ void EmojiPickerOverlay::Grid::leaveEventHook(QEvent *e) {
 
 EmojiPickerOverlay::Metrics EmojiPickerOverlay::EstimateMetrics(
 		const QString &aboutText) {
-	const auto tailHeight = st::stickersEmojiPickerStripBubble.height();
 	const auto shadowExtent = Ui::BoxShadow::ExtendFor(
 		st::stickersEmojiPickerBoxShadow);
 	const auto &pad = st::stickersEmojiPickerPadding;
@@ -383,16 +382,13 @@ EmojiPickerOverlay::Metrics EmojiPickerOverlay::EstimateMetrics(
 		+ pad.bottom();
 	const auto expandedHeight = collapsedHeight
 		+ st::stickersEmojiPickerExpandedHeight;
-	const auto shadowAndTail = shadowExtent.top()
-		+ shadowExtent.bottom()
-		+ tailHeight;
+	const auto shadowHeight = shadowExtent.top() + shadowExtent.bottom();
 	return {
 		.shadowExtent = shadowExtent,
-		.tailHeight = tailHeight,
 		.collapsedHeight = collapsedHeight,
 		.expandedHeight = expandedHeight,
-		.totalCollapsedHeight = collapsedHeight + shadowAndTail,
-		.totalExpandedHeight = expandedHeight + shadowAndTail,
+		.totalCollapsedHeight = collapsedHeight + shadowHeight,
+		.totalExpandedHeight = expandedHeight + shadowHeight,
 	};
 }
 
@@ -463,12 +459,12 @@ QMargins EmojiPickerOverlay::shadowExtent() const {
 
 int EmojiPickerOverlay::totalCollapsedHeight() const {
 	const auto ext = _shadow.extend();
-	return collapsedHeight() + ext.top() + ext.bottom() + tailHeight();
+	return collapsedHeight() + ext.top() + ext.bottom();
 }
 
 int EmojiPickerOverlay::totalExpandedHeight() const {
 	const auto ext = _shadow.extend();
-	return expandedHeight() + ext.top() + ext.bottom() + tailHeight();
+	return expandedHeight() + ext.top() + ext.bottom();
 }
 
 QRect EmojiPickerOverlay::bubbleRect() const {
@@ -477,7 +473,7 @@ QRect EmojiPickerOverlay::bubbleRect() const {
 		ext.left(),
 		ext.top(),
 		width() - ext.left() - ext.right(),
-		height() - ext.top() - ext.bottom() - tailHeight());
+		height() - ext.top() - ext.bottom());
 }
 
 QRect EmojiPickerOverlay::bubbleShownRect() const {
@@ -620,7 +616,6 @@ int EmojiPickerOverlay::expandedHeight() const {
 void EmojiPickerOverlay::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	auto hq = PainterHighQualityEnabler(p);
-	const auto progress = currentExpandValue();
 	const auto shown = bubbleShownRect();
 	const auto radius = st::stickersEmojiPickerExpandedRadius;
 
@@ -628,28 +623,6 @@ void EmojiPickerOverlay::paintEvent(QPaintEvent *e) {
 	p.setPen(Qt::NoPen);
 	p.setBrush(st::stickersEmojiPickerBg);
 	p.drawRoundedRect(shown, radius, radius);
-
-	if (progress < 1.) {
-		paintTailBubble(p, shown, 1. - progress);
-	}
-}
-
-void EmojiPickerOverlay::paintTailBubble(
-		QPainter &p,
-		const QRect &bubble,
-		float64 opacity) {
-	const auto &icon = st::stickersEmojiPickerStripBubble;
-	const auto offsetRight = st::stickersEmojiPickerStripBubbleRight;
-	const auto x = bubble.right() + 1 - offsetRight - icon.width();
-	const auto y = bubble.bottom() + 1;
-	if (opacity >= 1.) {
-		icon.paint(p, x, y, width());
-	} else {
-		p.save();
-		p.setOpacity(opacity);
-		icon.paint(p, x, y, width());
-		p.restore();
-	}
 }
 
 void EmojiPickerOverlay::resizeEvent(QResizeEvent *e) {
@@ -673,10 +646,6 @@ void EmojiPickerOverlay::keyPressEvent(QKeyEvent *e) {
 		return;
 	}
 	RpWidget::keyPressEvent(e);
-}
-
-int EmojiPickerOverlay::tailHeight() const {
-	return st::stickersEmojiPickerStripBubble.height();
 }
 
 void EmojiPickerOverlay::relayout() {

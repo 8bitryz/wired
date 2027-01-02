@@ -35,11 +35,6 @@ namespace Webview {
 struct ThemeParams;
 } // namespace Webview
 
-namespace WiredGram::MaterialYou {
-struct GeneratedPalette;
-struct PaletteRequest;
-} // namespace WiredGram::MaterialYou
-
 namespace Window {
 namespace Theme {
 
@@ -109,10 +104,6 @@ void ToggleNightModeWithConfirmation(
 	not_null<Controller*> window,
 	Fn<void()> toggle);
 void ResetToSomeDefault();
-void ApplyMaterialYouPalette(
-	const WiredGram::MaterialYou::GeneratedPalette &generated,
-	const WiredGram::MaterialYou::PaletteRequest &request);
-void RestoreEmbeddedThemeForCurrentPolarity();
 [[nodiscard]] bool IsNonDefaultBackground();
 // Counts a theme being applied but not kept yet.
 [[nodiscard]] std::optional<EmbeddedType> CurrentEmbeddedType();
@@ -247,9 +238,6 @@ private:
 	void adjustPaletteUsingColors(const std::vector<QColor> &colors);
 	void adjustPaletteUsingColor(QColor color);
 	void restoreAdjustableColors();
-	[[nodiscard]] bool usesEmbeddedPaper() const;
-	void applyMaterialYouAdjustableColors();
-	void restoreEmbeddedThemeForCurrentPolarity();
 
 	void setNightModeValue(bool nightMode);
 	[[nodiscard]] bool nightMode() const;
@@ -269,10 +257,6 @@ private:
 	friend void ToggleNightMode();
 	friend void ToggleNightMode(const QString &themePath);
 	friend void ResetToSomeDefault();
-	friend void ApplyMaterialYouPalette(
-		const WiredGram::MaterialYou::GeneratedPalette &generated,
-		const WiredGram::MaterialYou::PaletteRequest &request);
-	friend void RestoreEmbeddedThemeForCurrentPolarity();
 	friend void KeepApplied();
 	friend void KeepFromEditor(
 		const QByteArray &originalContent,
@@ -287,7 +271,6 @@ private:
 	rpl::event_stream<BackgroundUpdate> _updates;
 	Data::WallPaper _paper = Data::details::UninitializedWallPaper();
 	std::optional<QColor> _paperColor;
-	std::optional<QColor> _materialYouFill;
 	QImage _gradient;
 	QImage _original;
 	QImage _prepared;

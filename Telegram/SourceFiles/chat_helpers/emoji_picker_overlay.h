@@ -38,7 +38,6 @@ public:
 
 	struct Metrics {
 		QMargins shadowExtent;
-		int tailHeight = 0;
 		int collapsedHeight = 0;
 		int expandedHeight = 0;
 		int totalCollapsedHeight = 0;
@@ -77,10 +76,8 @@ private:
 	void refreshGridEmojis();
 	void startExpandAnimation(bool expanded);
 	void applyExpandProgress();
-	void paintTailBubble(QPainter &p, const QRect &bubble, float64 opacity);
 	[[nodiscard]] float64 currentExpandValue() const;
 	[[nodiscard]] int currentShownHeight() const;
-	[[nodiscard]] int tailHeight() const;
 	[[nodiscard]] QRect bubbleRect() const;
 	[[nodiscard]] QRect bubbleShownRect() const;
 

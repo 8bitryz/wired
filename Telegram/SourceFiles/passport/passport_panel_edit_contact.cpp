@@ -236,7 +236,6 @@ PanelEditContact::PanelEditContact(
 		this,
 		tr::lng_passport_save_value(),
 		st::passportPanelSaveValue) {
-	_done->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
 	setupControls(data, existing);
 }
 

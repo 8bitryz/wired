@@ -134,10 +134,10 @@ TopBarWidget::TopBarWidget(
 , _onlineUpdater([=] { updateOnlineDisplay(); }) {
 	setAttribute(Qt::WA_OpaquePaintEvent);
 
-	_clear->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
-	_forward->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
-	_sendNow->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
-	_delete->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	_clear->setFullRadius(true);
+	_forward->setFullRadius(true);
+	_sendNow->setFullRadius(true);
+	_delete->setFullRadius(true);
 
 	Lang::Updated(
 	) | rpl::on_next([=] {

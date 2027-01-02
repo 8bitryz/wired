@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/style/style_core_icon.h"
 #include "ui/style/style_core_icon_mask_ops.h"
 #include "ui/style/style_core_palette.h"
+#include "ui/style/style_core_scale.h"
 
 #include <QtCore/QBuffer>
 #include <QtCore/QCoreApplication>
@@ -511,44 +512,61 @@ void RepaintProbeWidget::paintEvent(QPaintEvent *event) {
 	const auto revertedPaint = RenderIconToImage(icon);
 	const auto revertedPaletteCopyPaint = RenderIconToImage(paletteCopy);
 
+	const auto sample = [](const QImage &image, int x, int y) {
+		return image.pixel(style::ConvertScale(x), style::ConvertScale(y));
+	};
+
+	const auto litOnRight = [&](int from, int till) {
+		for (auto y = from; y != till; ++y) {
+			if (qAlpha(flippedPaint.pixel(style::ConvertScale(14), y)) > 200) {
+				return true;
+			}
+		}
+		return false;
+	};
+	const auto middle = flippedPaint.height() / 2;
+
 	// Center of fitted right bar is centered in base canvas (base ink is 8x20 -> fitted is 8x20 centered at x=8..16, y=2..22).
 	// Wait: stock left bar is at x=2..10, y=2..22 (x=5 lit, x=12 clear).
 	// Override right bar ink is 8x20, centered inside 24x24 -> x=8..16, y=2..22 (x=4 clear, x=12 lit!).
 	return FirstFailureIn({
 		ExpectTrue("IconMask key stored", QLatin1String(kStockMask.key()) == QLatin1String("menu/test_live_switch")),
 		ExpectTrue("IconMask transforms stored", kFlippedMask.transforms() == IconMaskTransformFlipVertical),
-		ExpectTrue("stock paint left lit", qAlpha(stockPaint.pixel(5, 12)) > 200),
-		ExpectTrue("stock paint center clear", qAlpha(stockPaint.pixel(12, 12)) == 0),
-		ExpectTrue("stock colorOverride left lit", qAlpha(stockOverridePaint.pixel(5, 12)) > 200),
-		ExpectTrue("stock withPalette left lit", qAlpha(stockPaletteCopyPaint.pixel(5, 12)) > 200),
-		ExpectTrue("stock instance left lit", qAlpha(stockInstance.pixel(5, 12)) > 200),
+		ExpectTrue("stock paint left lit", qAlpha(sample(stockPaint, 5, 12)) > 200),
+		ExpectTrue("stock paint center clear", qAlpha(sample(stockPaint, 12, 12)) == 0),
+		ExpectTrue("stock colorOverride left lit", qAlpha(sample(stockOverridePaint, 5, 12)) > 200),
+		ExpectTrue("stock withPalette left lit", qAlpha(sample(stockPaletteCopyPaint, 5, 12)) > 200),
+		ExpectTrue("stock instance left lit", qAlpha(sample(stockInstance, 5, 12)) > 200),
 		ExpectTrue("ApplyIconPack fires PaletteChanged", paletteSignalsAfterPackA == 1),
 		ExpectTrue("ApplyIconPack bumps PaletteVersion", paletteVersionAfterPackA == paletteVersionBefore + 1),
 		ExpectTrue("ApplyIconPack bumps IconPackVersion", packVersionAfterPackA == packVersionBefore + 1),
 		ExpectTrue("ApplyIconPack triggers widget repaint", paintCountAfterPackA >= 1),
 		ExpectTrue("All three switches fired PaletteChanged", paletteSignals == 3),
-		ExpectTrue("Pack A canvas size preserved", packAPaint.size() == QSize(24, 24)),
-		ExpectTrue("Pack A paint center lit", qAlpha(packAPaint.pixel(12, 12)) > 200),
-		ExpectTrue("Pack A paint old left cleared (zero stale)", qAlpha(packAPaint.pixel(4, 12)) == 0),
-		ExpectTrue("Pack A colorOverride center lit", qAlpha(packAOverridePaint.pixel(12, 12)) > 200),
-		ExpectTrue("Pack A colorOverride old left cleared", qAlpha(packAOverridePaint.pixel(4, 12)) == 0),
-		ExpectTrue("Pack A withPalette copy center lit", qAlpha(packAPaletteCopyPaint.pixel(12, 12)) > 200),
-		ExpectTrue("Pack A withPalette copy old left cleared", qAlpha(packAPaletteCopyPaint.pixel(4, 12)) == 0),
-		ExpectNear("Pack A withPalette copy retains custom red tint", qRed(packAPaletteCopyPaint.pixel(12, 12)), 0xD9, 2),
-		ExpectTrue("Pack A proxy paint center lit", qAlpha(packAProxyCanvas.pixel(12, 12)) > 200),
-		ExpectTrue("Pack A instance center lit", qAlpha(packAInstance.pixel(12, 12)) > 200),
-		ExpectTrue("Pack A instance old left cleared", qAlpha(packAInstance.pixel(4, 12)) == 0),
+		ExpectTrue(
+			"Pack A canvas size preserved",
+			packAPaint.size() == stockPaint.size()
+				&& stockPaint.size() == style::ConvertScale(QSize(24, 24))),
+		ExpectTrue("Pack A paint center lit", qAlpha(sample(packAPaint, 12, 12)) > 200),
+		ExpectTrue("Pack A paint old left cleared (zero stale)", qAlpha(sample(packAPaint, 4, 12)) == 0),
+		ExpectTrue("Pack A colorOverride center lit", qAlpha(sample(packAOverridePaint, 12, 12)) > 200),
+		ExpectTrue("Pack A colorOverride old left cleared", qAlpha(sample(packAOverridePaint, 4, 12)) == 0),
+		ExpectTrue("Pack A withPalette copy center lit", qAlpha(sample(packAPaletteCopyPaint, 12, 12)) > 200),
+		ExpectTrue("Pack A withPalette copy old left cleared", qAlpha(sample(packAPaletteCopyPaint, 4, 12)) == 0),
+		ExpectNear("Pack A withPalette copy retains custom red tint", qRed(sample(packAPaletteCopyPaint, 12, 12)), 0xD9, 2),
+		ExpectTrue("Pack A proxy paint center lit", qAlpha(sample(packAProxyCanvas, 12, 12)) > 200),
+		ExpectTrue("Pack A instance center lit", qAlpha(sample(packAInstance, 12, 12)) > 200),
+		ExpectTrue("Pack A instance old left cleared", qAlpha(sample(packAInstance, 4, 12)) == 0),
 		ExpectTrue("Synthetic rect mask skips key", kSyntheticMask.key() == nullptr),
 		ExpectTrue("Synthetic rect skips resolver", !syntheticInvokedResolver),
-		ExpectTrue("Synthetic rect size 10x10", syntheticPaint.size() == QSize(10, 10)),
-		ExpectTrue("Pack A flipped PNG bottom-right lit", qAlpha(flippedPaint.pixel(14, 15)) > 200),
-		ExpectTrue("Pack A flipped PNG top-right clear", qAlpha(flippedPaint.pixel(14, 8)) == 0),
-		ExpectTrue("Unsafe SVG falls back to stock left lit", qAlpha(unsafeFallbackPaint.pixel(5, 12)) > 200),
-		ExpectTrue("Unsafe SVG clears override center", qAlpha(unsafeFallbackPaint.pixel(12, 12)) == 0),
-		ExpectTrue("Reverted stock left lit", qAlpha(revertedPaint.pixel(5, 12)) > 200),
-		ExpectTrue("Reverted stock center cleared", qAlpha(revertedPaint.pixel(12, 12)) == 0),
-		ExpectTrue("Reverted withPalette left lit", qAlpha(revertedPaletteCopyPaint.pixel(5, 12)) > 200),
-		ExpectTrue("Reverted withPalette center cleared", qAlpha(revertedPaletteCopyPaint.pixel(12, 12)) == 0),
+		ExpectTrue("Synthetic rect follows scale", syntheticPaint.size() == style::ConvertScale(QSize(10, 10))),
+		ExpectTrue("Pack A flipped PNG bottom-right lit", litOnRight(middle, flippedPaint.height())),
+		ExpectTrue("Pack A flipped PNG top-right clear", !litOnRight(0, middle)),
+		ExpectTrue("Unsafe SVG falls back to stock left lit", qAlpha(sample(unsafeFallbackPaint, 5, 12)) > 200),
+		ExpectTrue("Unsafe SVG clears override center", qAlpha(sample(unsafeFallbackPaint, 12, 12)) == 0),
+		ExpectTrue("Reverted stock left lit", qAlpha(sample(revertedPaint, 5, 12)) > 200),
+		ExpectTrue("Reverted stock center cleared", qAlpha(sample(revertedPaint, 12, 12)) == 0),
+		ExpectTrue("Reverted withPalette left lit", qAlpha(sample(revertedPaletteCopyPaint, 5, 12)) > 200),
+		ExpectTrue("Reverted withPalette center cleared", qAlpha(sample(revertedPaletteCopyPaint, 12, 12)) == 0),
 	});
 }
 

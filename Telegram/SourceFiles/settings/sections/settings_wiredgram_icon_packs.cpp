@@ -14,7 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/file_utilities.h"
 #include "lang/lang_keys.h"
-#include "settings/sections/settings_wiredgram_appearance.h"
+#include "settings/sections/settings_wiredgram.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
 #include "ui/boxes/confirm_box.h"
@@ -944,7 +944,7 @@ void BuildWiredGramIconPacksSectionContent(SectionBuilder &builder) {
 
 const auto kMeta = BuildHelper({
 	.id = WiredGramIconPacks::Id(),
-	.parentId = WiredGramAppearanceId(),
+	.parentId = WiredGramId(),
 	.title = &tr::lng_settings_wiredgram_icon_packs,
 	.icon = &st::menuIconCustomize,
 }, BuildWiredGramIconPacksSectionContent);
