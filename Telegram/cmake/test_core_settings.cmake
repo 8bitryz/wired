@@ -52,6 +52,7 @@ if (WIN32 AND NOT DESKTOP_APP_USE_PACKAGED)
     target_link_libraries(test_core_settings
     PRIVATE
         test_core_settings_code
+        tdesktop::wiredgram_core
         desktop-app::lib_spellcheck
     )
     target_link_options(test_core_settings PRIVATE /OPT:REF)

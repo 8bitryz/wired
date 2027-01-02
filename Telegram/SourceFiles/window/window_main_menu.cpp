@@ -889,8 +889,14 @@ void MainMenu::setupMenu() {
 		st::mainMenuButton,
 		{ &st::menuIconMarkRead }
 	)->setClickedCallback([=] {
-		controller->session().data().histories().markAllChatsReadOnServer();
 		closeLayer();
+		controller->show(Ui::MakeConfirmBox({
+			.text = tr::lng_wiredgram_server_confirm(),
+			.confirmed = crl::guard(controller, [=](Fn<void()> close) {
+				close();
+				controller->session().data().histories().markAllChatsReadOnServer();
+			}),
+		}));
 	});
 	readButtonsWrap->toggleOn(ghost.drawerReadButtonsVisibleValue());
 	readButtonsWrap->finishAnimating();

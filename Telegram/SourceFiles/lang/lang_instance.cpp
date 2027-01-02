@@ -215,6 +215,20 @@ void ParseKeyValue(
 	}
 }
 
+void ApplyWiredGramRussian(std::vector<QString> &values) {
+	const auto data = FileParser::ReadFile(
+		u":/langs/wiredgram_ru.strings"_q,
+		QString());
+	const auto apply = [&](ushort index, QString &&text) {
+		values[index] = std::move(text);
+	};
+	FileParser parser(
+		data,
+		[&](QLatin1String key, const QByteArray &value) {
+			ParseKeyValue(QByteArray(key.data(), key.size()), value, apply);
+		});
+}
+
 } // namespace
 
 QString CloudLangPackName() {
@@ -298,6 +312,9 @@ void Instance::reset(const Language &data) {
 	_nonDefaultValues.clear();
 	for (auto i = 0, count = int(_values.size()); i != count; ++i) {
 		_values[i] = GetOriginalValue(ushort(i));
+	}
+	if (_id == u"ru"_q) {
+		ApplyWiredGramRussian(_values);
 	}
 	ranges::fill(_nonDefaultSet, 0);
 	updateChoosingStickerReplacement();
@@ -541,6 +558,9 @@ void Instance::fillFromSerialized(
 	_customFilePathAbsolute = customFilePathAbsolute;
 	_customFilePathRelative = customFilePathRelative;
 	_customFileContent = customFileContent;
+	if (_id == u"ru"_q) {
+		ApplyWiredGramRussian(_values);
+	}
 	LOG(("Lang Info: Loaded cached, keys: %1").arg(nonDefaultValuesCount));
 	for (auto i = 0, count = nonDefaultValuesCount * 2; i != count; i += 2) {
 		applyValue(nonDefaultStrings[i], nonDefaultStrings[i + 1]);

@@ -2873,7 +2873,7 @@ void VoiceRecordBar::init() {
 				return;
 			}
 			prepareOnSendPress();
-			_startTimer.callOnce(st::universalDuration);
+			_startTimer.callOnce(0);
 		} else if (e->type() == QEvent::MouseButtonRelease) {
 			checkTipRequired();
 			_startTimer.cancel();

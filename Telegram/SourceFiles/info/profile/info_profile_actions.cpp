@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_actions.h"
+#include "wiredgram/wiredgram_settings.h"
 
 #include "api/api_blocked_peers.h"
 #include "api/api_chat_participants.h"
@@ -120,13 +121,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
+#include <QtCore/QJsonDocument>
+#include <QtGui/QSyntaxHighlighter>
+#include <QtWidgets/QDialog>
+#include <QtWidgets/QLineEdit>
+#include <QtWidgets/QPlainTextEdit>
+#include <QtWidgets/QPushButton>
+#include <QtWidgets/QVBoxLayout>
 
 namespace Info {
 namespace Profile {
 namespace {
 
 constexpr auto kDay = Data::WorkingInterval::kDay;
-constexpr auto kPeerIdLinkIndex = uint16(1);
 
 class DraggableUrlClickHandler final : public UrlClickHandler {
 public:
@@ -143,11 +150,10 @@ private:
 
 };
 
-base::options::toggle ShowPeerIdBelowAbout({
+base::options::toggle ExportContactIds({
 	.id = kOptionShowPeerIdBelowAbout,
-	.name = "Show Peer IDs in Profile",
-	.description = "Show peer IDs from API below their Bio / Description."
-		" Add contact IDs to exported data.",
+	.name = "Export Contact IDs",
+	.description = "Add contact IDs to exported data.",
 });
 
 base::options::toggle ShowChannelJoinedBelowAbout({
@@ -202,6 +208,10 @@ base::options::toggle ShowChannelJoinedBelowAbout({
 		const QString &addToLink) {
 	const auto weak = base::make_weak(controller);
 	return [=](QString link) {
+		const auto prefix = u"internal:username_link/"_q;
+		if (addToLink.isEmpty() && link.startsWith(prefix)) {
+			link = u"internal:username_regular/"_q + link.mid(prefix.size());
+		}
 		if (link.startsWith(u"internal:"_q)) {
 			Core::App().openInternalUrl(link,
 				QVariant::fromValue(ClickHandlerContext{
@@ -238,26 +248,11 @@ base::options::toggle ShowChannelJoinedBelowAbout({
 	return AboutValue(
 		peer
 	) | rpl::map([=](TextWithEntities &&value) {
-		if (ShowPeerIdBelowAbout.value()) {
-			using namespace Ui::Text;
-			if (!value.empty()) {
-				value.append("\n\n");
-			}
-			value.append(Italic(u"id: "_q));
-			const auto raw = peer->id.value & PeerId::kChatTypeMask;
-			value.append(Link(
-				Italic(Lang::FormatCountDecimal(raw)),
-				kPeerIdLinkIndex));
-		}
 		if (ShowChannelJoinedBelowAbout.value()) {
 			if (const auto channel = peer->asChannel()) {
 				if (!channel->amCreator() && channel->inviteDate) {
 					if (!value.empty()) {
-						if (ShowPeerIdBelowAbout.value()) {
-							value.append("\n");
-						} else {
-							value.append("\n\n");
-						}
+						value.append("\n\n");
 					}
 					using namespace Ui::Text;
 					value.append((channel->isMegagroup()
@@ -277,22 +272,161 @@ base::options::toggle ShowChannelJoinedBelowAbout({
 	});
 }
 
-void SetupAboutPeerIdDrag(
+[[nodiscard]] qint64 ProfileId(not_null<PeerData*> peer, bool botApi) {
+	const auto id = qint64(peer->id.value & PeerId::kChatTypeMask);
+	return (!botApi || peer->isUser())
+		? id
+		: peer->isChannel()
+		? -1000000000000LL - id
+		: -id;
+}
+
+class ProfileJsonHighlighter final : public QSyntaxHighlighter {
+public:
+	using QSyntaxHighlighter::QSyntaxHighlighter;
+
+private:
+	void highlightBlock(const QString &line) override;
+
+};
+
+void ProfileJsonHighlighter::highlightBlock(const QString &line) {
+	const auto end = line.indexOf(u"\": "_q);
+	if (end > 0) {
+		setFormat(0, end + 1, st::windowActiveTextFg->c);
+	}
+}
+
+void ShowProfileJson(
+		not_null<QWidget*> parent,
+		not_null<PeerData*> peer,
+		qint64 id,
+		int dc) {
+	auto data = QJsonObject{
+		{ u"id"_q, id },
+		{ u"name"_q, peer->name() },
+		{ u"username"_q, peer->username() },
+		{ u"type"_q, peer->isUser() ? u"user"_q
+			: peer->isChat() ? u"chat"_q : u"channel"_q },
+	};
+	if (const auto user = peer->asUser()) {
+		data.insert(u"bot"_q, user->isBot());
+		data.insert(u"mutual_contact"_q, bool(user->flags() & UserDataFlag::MutualContact));
+	}
+	if (dc) {
+		data.insert(u"photo_dc_id"_q, dc);
+	}
+	const auto json = QString::fromUtf8(QJsonDocument(data).toJson());
+	const auto dialog = new QDialog(parent, Qt::Dialog);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	dialog->setWindowTitle(peer->name() + u" — JSON"_q);
+	const auto layout = new QVBoxLayout(dialog);
+	const auto search = new QLineEdit(dialog);
+	search->setPlaceholderText(tr::lng_wiredgram_find(tr::now));
+	layout->addWidget(search);
+	const auto editor = new QPlainTextEdit(json, dialog);
+	editor->setReadOnly(true);
+	new ProfileJsonHighlighter(editor->document());
+	layout->addWidget(editor);
+	const auto copy = new QPushButton(tr::lng_mediaview_copy(tr::now), dialog);
+	copy->setAutoDefault(false);
+	layout->addWidget(copy);
+	QObject::connect(
+		copy,
+		&QPushButton::clicked,
+		dialog,
+		[=] {
+			TextUtilities::SetClipboardText(TextForMimeData::Simple(json));
+		});
+	QObject::connect(
+		search,
+		&QLineEdit::returnPressed,
+		editor,
+		[=] {
+			if (!editor->find(search->text())) {
+				editor->moveCursor(QTextCursor::Start);
+				editor->find(search->text());
+			}
+		});
+	dialog->resize(st::boxWideWidth, st::boxWidth);
+	dialog->show();
+}
+
+[[nodiscard]] QStringList ProfileDetails(
+		not_null<PeerData*> peer,
+		const QString &registration,
+		int dc) {
+	auto result = QStringList();
+	if (!registration.isEmpty()) {
+		result.push_back(tr::lng_new_contact_registration(tr::now)
+			+ u": "_q + registration);
+	}
+	const auto channel = peer->asChannel();
+	const auto chat = peer->asChat();
+	const auto joined = channel && !channel->amCreator();
+	const auto time = joined
+		? channel->inviteDate
+		: channel
+		? channel->date
+		: chat
+		? chat->date
+		: 0;
+	if (time) {
+		const auto title = joined
+			? tr::lng_wiredgram_joined(tr::now)
+			: tr::lng_wiredgram_created(tr::now);
+		result.push_back(title + u": "_q
+			+ langDateTimeFull(base::unixtime::parse(time)));
+	}
+	if (dc) {
+		result.push_back(u"DC "_q + QString::number(dc));
+	}
+	return result;
+}
+
+void SetupProfileIdMenu(
 		not_null<Ui::FlatLabel*> label,
 		not_null<PeerData*> peer) {
-	if (!ShowPeerIdBelowAbout.value()) {
-		return;
+	struct State {
+		rpl::variable<TextWithEntities> date;
+		base::unique_qptr<Ui::PopupMenu> menu;
+	};
+	const auto state = label->lifetime().make_state<State>();
+	if (const auto user = peer->asUser()) {
+		state->date = RegistrationDateValue(user);
 	}
-	const auto id = QString::number(peer->id.value & PeerId::kChatTypeMask);
-	AboutValue(
-		peer
-	) | rpl::on_next([=] {
-		label->setLink(
-			kPeerIdLinkIndex,
-			std::make_shared<DraggableUrlClickHandler>(
-				u"internal:~peer_id~:copy:"_q + id,
-				id));
-	}, label->lifetime());
+	label->overrideLinkClickHandler([=] {
+		const auto id = ProfileId(peer, WiredGram::kBotApiId.enabled());
+		const auto photo = peer->userpicLocation();
+		const auto location = std::get_if<StorageFileLocation>(&photo.file().data);
+		const auto dc = (location && WiredGram::kProfileDc.enabled())
+			? location->dcId()
+			: 0;
+		state->menu = base::make_unique_q<Ui::PopupMenu>(
+			label,
+			st::popupMenuWithIcons);
+		const auto menu = state->menu.get();
+		menu->addAction(
+			tr::lng_wiredgram_copy_id(tr::now),
+			[=] {
+				TextUtilities::SetClipboardText(
+					TextForMimeData::Simple(QString::number(id)));
+			},
+			&st::menuIconCopy);
+		menu->addAction(
+			tr::lng_wiredgram_show_json(tr::now),
+			[=] { ShowProfileJson(label, peer, id, dc); });
+		const auto details = ProfileDetails(peer, state->date.current().text, dc);
+		if (!details.empty()) {
+			menu->addSeparator();
+			for (const auto &text : details) {
+				menu->addAction(
+					text,
+					[=] { TextUtilities::SetClipboardText(TextForMimeData::Simple(text)); });
+			}
+		}
+		menu->popup(QCursor::pos());
+	});
 }
 
 [[nodiscard]] bool AreNonTrivialHours(const Data::WorkingHours &hours) {
@@ -1064,7 +1198,7 @@ auto AddMainButton(
 		const style::SettingsButton &st = st::infoMainButton) {
 	const auto button = AddActionButton(
 		parent,
-		std::move(text) | rpl::map(tr::upper),
+		std::move(text),
 		std::move(toggleOn),
 		std::move(callback),
 		nullptr,
@@ -1690,7 +1824,9 @@ BlockPart DetailsFiller::makeInfo() {
 
 		const auto phoneLine = addInfoOneLine(
 			tr::lng_info_mobile_label(),
-			PhoneWithSpoilerValue(user, PhoneOrHiddenValue(user)),
+			user->isSelf()
+				? rpl::single(tr::marked())
+				: PhoneWithSpoilerValue(user, PhoneOrHiddenValue(user)),
 			tr::lng_profile_copy_phone(tr::now),
 			st::infoProfileLabeledPadding,
 			st::popupMenuWithIcons);
@@ -1720,7 +1856,6 @@ BlockPart DetailsFiller::makeInfo() {
 			std::move(label),
 			AboutWithAdvancedValue(user));
 		setupAboutContextMenu(about.text, AboutWithAdvancedValue(user));
-		SetupAboutPeerIdDrag(about.text, user);
 
 		const auto usernameLine = addInfoOneLine(
 			UsernamesSubtext(_peer, tr::lng_info_username_label()),
@@ -1786,55 +1921,6 @@ BlockPart DetailsFiller::makeInfo() {
 		qrButton->setClickedCallback(showQr);
 
 		if (!user->isBot()) {
-			const auto copyRegistration = [weak = base::make_weak(controller)](
-					const QString &text) {
-				if (text.isEmpty()) {
-					return;
-				}
-				TextUtilities::SetClipboardText(
-					TextForMimeData::Simple(text));
-				if (const auto strong = weak.get()) {
-					strong->showToast({
-						.text = { tr::lng_date_copied(tr::now) },
-						.iconLottie = u"toast/copy"_q,
-						.iconLottieSize = st::toastLottieIconSize,
-					});
-				}
-			};
-			const auto registrationText = result->lifetime()
-				.make_state<rpl::variable<TextWithEntities>>(
-					RegistrationDateValue(user));
-			const auto registrationLine = addInfoOneLine(
-				tr::lng_new_contact_registration(),
-				registrationText->value() | rpl::map([](
-						TextWithEntities value) {
-					return value.text.isEmpty()
-						? TextWithEntities()
-						: tr::link(std::move(value));
-				}),
-				tr::lng_context_copy_date(tr::now),
-				st::infoProfileLabeledPadding,
-				st::popupMenuWithIcons);
-			registrationLine.text->overrideLinkClickHandler([=] {
-				copyRegistration(registrationText->current().text);
-			});
-			registrationLine.text->setContextMenuHook([=, raw = registrationLine.text](
-					Ui::FlatLabel::ContextMenuRequest request) {
-				if (request.selection.empty()) {
-					const auto text = registrationText->current().text;
-					if (!text.isEmpty()) {
-						request.menu->addAction(
-							tr::lng_context_copy_date(tr::now),
-							[copyRegistration, text] {
-								copyRegistration(text);
-							},
-							&st::menuIconCopy);
-					}
-				} else {
-					raw->fillContextMenu(request);
-				}
-			});
-
 			tracker.track(result->add(
 				CreateBirthday(result, controller, user),
 				{},
@@ -1951,8 +2037,21 @@ BlockPart DetailsFiller::makeInfo() {
 			: AboutWithAdvancedValue(_peer));
 		if (!_topic) {
 			setupAboutContextMenu(about.text, AboutWithAdvancedValue(_peer));
-			SetupAboutPeerIdDrag(about.text, _peer);
 		}
+	}
+	if (!_topic) {
+		const auto id = addInfoOneLine(
+			tr::lng_wiredgram_peer_id(),
+			rpl::combine(
+				WiredGram::kShowPeerId.value(),
+				WiredGram::kBotApiId.value()
+			) | rpl::map([peer = _peer](bool show, bool botApi) {
+				return show
+					? tr::link(QString::number(ProfileId(peer, botApi)))
+					: tr::marked();
+			}),
+			tr::lng_wiredgram_copy_id(tr::now));
+		SetupProfileIdMenu(id.text, _peer);
 	}
 	raw->toggleOn(tracker.atLeastOneShownValue());
 	raw->finishAnimating();

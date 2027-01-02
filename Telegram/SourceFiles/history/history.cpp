@@ -3801,10 +3801,8 @@ void History::applyDialog(
 			setUnreadCount(0);
 		}
 	}
-	setUnreadMark(data.is_unread_mark());
+	owner().histories().applyDialogUnread(this, data);
 	peer->setSpamMarked(data.is_spam());
-	unreadMentions().setCount(data.vunread_mentions_count().v);
-	unreadReactions().setCount(data.vunread_reactions_count().v);
 	const auto pollVotesCount = data.vunread_poll_votes_count().v;
 	setUnreadPollVotesCount(pollVotesCount);
 	unreadPollVotes().setCount(pollVotesCount);

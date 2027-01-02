@@ -67,6 +67,7 @@ public:
 		MsgId topicRootId = 0,
 		PeerId monoforumPeerId = 0);
 	void readUntilHere(not_null<HistoryItem*> item);
+	void applyDialogUnread(not_null<History*> history, const MTPDdialog &data);
 	void markAllChatsReadLocally();
 	void markAllChatsReadOnServer();
 	void readClientSideMessage(not_null<HistoryItem*> item);
@@ -162,6 +163,11 @@ public:
 		MsgId replyToId) const;
 
 private:
+	void loadAllChatsForRead(bool server);
+	void readAllInMainAndArchive(bool server);
+	void readAllInFolder(Folder *folder, bool server);
+	void readAllInHistory(not_null<History*> history, bool server);
+
 	struct PostponedHistoryRequest {
 		Fn<mtpRequestId(Fn<void()> finish)> generator;
 	};
@@ -247,6 +253,11 @@ private:
 	base::flat_map<int, not_null<History*>> _historyByRequest;
 	int _requestAutoincrement = 0;
 	base::Timer _readRequestsTimer;
+	rpl::lifetime _readAllLifetime;
+	base::Timer _readAllTimeout;
+	base::flat_set<PeerId> _localUnreadMarks;
+	base::flat_map<PeerId, int> _localMentions;
+	base::flat_map<PeerId, int> _localReactions;
 
 	base::flat_set<not_null<Data::Folder*>> _dialogFolderRequests;
 	base::flat_map<

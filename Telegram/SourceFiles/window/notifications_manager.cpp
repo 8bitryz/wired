@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/notifications_manager.h"
+#include "wiredgram/wiredgram_settings.h"
 
 #include "api/api_reactions_notify_settings.h"
 #include "api/api_updates.h"
@@ -244,6 +245,10 @@ System::System()
 : _waitTimer([=] { showNext(); })
 , _waitForAllGroupedTimer([=] { showGrouped(); })
 , _manager(std::make_unique<DummyManager>(this)) {
+	WiredGram::kMaterialSounds.value() | rpl::on_next([=] {
+		_soundTrack.reset();
+	}, lifetime());
+
 	settingsChanged(
 	) | rpl::on_next([=](ChangeType type) {
 		if (type == ChangeType::DesktopEnabled) {
@@ -431,6 +436,9 @@ System::Timing System::countTiming(
 	const bool isOnline = updates.lastWasOnline();
 	const auto otherNotOld = ((cOtherOnline() * 1000LL) + config.onlineCloudTimeout > t * 1000LL);
 	const bool otherLaterThanMe = (cOtherOnline() * 1000LL + (ms - updates.lastSetOnline()) > t * 1000LL);
+	if (WiredGram::kInstantNotifications.enabled()) {
+		return { .delay = minimalDelay, .when = ms + minimalDelay };
+	}
 	if (!isOnline && otherNotOld && otherLaterThanMe) {
 		delay = config.notifyCloudDelay;
 	} else if (cOtherOnline() >= t) {

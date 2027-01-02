@@ -26,7 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Editor {
 namespace {
 
-constexpr auto kMinBrushSize = 0.1;
+constexpr auto kMinBrushSize = 0.01;
 constexpr auto kMinBrushWidth = 1.;
 constexpr auto kMaxBrushWidth = 25.;
 

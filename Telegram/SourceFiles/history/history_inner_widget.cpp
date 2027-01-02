@@ -2422,7 +2422,9 @@ std::unique_ptr<QMimeData> HistoryInner::prepareDrag() {
 		}
 		if (forwardSelection) {
 			auto selectedState = getSelectionState();
-			if (selectedState.count > 0 && selectedState.count == selectedState.canForwardCount) {
+			if (selectedState.count > 0
+				&& selectedState.count <= MaxSelectedItems
+				&& selectedState.count == selectedState.canForwardCount) {
 				session().data().setMimeForwardIds(
 					mimeData.get(),
 					getSelectedForwardItems());
@@ -2441,6 +2443,7 @@ std::unique_ptr<QMimeData> HistoryInner::prepareDrag() {
 			? getSelectionState()
 			: HistoryView::TopBarWidget::SelectedState();
 		if (forwardSelectionState.count > 0
+			&& forwardSelectionState.count <= MaxSelectedItems
 			&& (forwardSelectionState.count
 				== forwardSelectionState.canForwardCount)) {
 			forwardIds = getSelectedForwardItems();
@@ -3375,7 +3378,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				}
 				const auto start = (topToBottom ? nearestItem : toItem);
 				const auto end = (topToBottom ? toItem : nearestItem);
-				const auto left = MaxSelectedItems
+				const auto left = HistoryView::MessageSelectionLimit()
 					- selectedState.count
 					+ (topToBottom ? 0 : 1);
 				if (collectBetween(start, end, left).empty()) {
@@ -3553,12 +3556,15 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 			}, &st::menuIconLink);
 		}
 		if (isUponSelected > 1) {
-			if (selectedState.count > 0 && selectedState.canForwardCount == selectedState.count) {
+			if (selectedState.count > 0
+				&& selectedState.count <= MaxSelectedItems
+				&& selectedState.canForwardCount == selectedState.count) {
 				_menu->addAction(tr::lng_context_forward_selected(tr::now), [=] {
 					_widget->forwardSelected();
 				}, &st::menuIconForward);
 			}
-			if (selectedState.count > 0 && selectedState.canDeleteCount == selectedState.count) {
+			if (selectedState.count > 0
+				&& selectedState.canDeleteCount == selectedState.count) {
 				_menu->addAction(tr::lng_context_delete_selected(tr::now), [=] {
 					_widget->confirmDeleteSelected();
 				}, &st::menuIconDelete);
@@ -3873,12 +3879,15 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 			}
 		}
 		if (isUponSelected > 1) {
-			if (selectedState.count > 0 && selectedState.count == selectedState.canForwardCount) {
+			if (selectedState.count > 0
+				&& selectedState.count <= MaxSelectedItems
+				&& selectedState.count == selectedState.canForwardCount) {
 				_menu->addAction(tr::lng_context_forward_selected(tr::now), [=] {
 					_widget->forwardSelected();
 				}, &st::menuIconForward);
 			}
-			if (selectedState.count > 0 && selectedState.count == selectedState.canDeleteCount) {
+			if (selectedState.count > 0
+				&& selectedState.count == selectedState.canDeleteCount) {
 				_menu->addAction(tr::lng_context_delete_selected(tr::now), [=] {
 					_widget->confirmDeleteSelected();
 				}, &st::menuIconDelete);
@@ -4761,6 +4770,29 @@ void HistoryInner::visibleAreaUpdated(int top, int bottom) {
 		_scrollDateCheck.call();
 	} else {
 		scrollDateCheckDownward();
+	}
+
+	const auto preload = [&](not_null<Element*> edge, int, int) {
+		if (_preloadEdge != edge->data()->fullId()) {
+			_preloadEdge = edge->data()->fullId();
+			auto current = edge.get();
+			for (auto left = bottom - top; left > 0;) {
+				current = scrolledUp
+					? current->previousInBlocks()
+					: current->nextInBlocks();
+				if (!current) {
+					break;
+				}
+				current->preloadMedia();
+				left -= current->height();
+			}
+		}
+		return false;
+	};
+	if (scrolledUp) {
+		enumerateItems<EnumItemsDirection::TopToBottom>(preload);
+	} else {
+		enumerateItems<EnumItemsDirection::BottomToTop>(preload);
 	}
 
 	// Unload userpics.
@@ -6196,7 +6228,7 @@ void HistoryInner::changeSelection(
 	const auto add = (action == SelectAction::Select);
 	if (add
 		&& goodForSelection(toItems, item, total)
-		&& total <= MaxSelectedItems) {
+		&& total <= HistoryView::MessageSelectionLimit()) {
 		addToSelection(toItems, item);
 	} else {
 		removeFromSelection(toItems, item);
@@ -6223,7 +6255,7 @@ void HistoryInner::changeSelectionAsGroup(
 				return false;
 			}
 		}
-		return (total <= MaxSelectedItems);
+		return (total <= HistoryView::MessageSelectionLimit());
 	}();
 	if (action == SelectAction::Select && canSelect) {
 		for (const auto &other : group->items) {
@@ -6491,7 +6523,7 @@ void HistoryInner::addSelectionRange(
 				auto item = block->messages[fromitem]->data();
 				changeSelectionAsGroup(toItems, item, SelectAction::Select);
 			}
-			if (toItems->size() >= MaxSelectedItems) break;
+			if (toItems->size() >= HistoryView::MessageSelectionLimit()) break;
 			fromitem = 0;
 		}
 	}

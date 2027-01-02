@@ -20,6 +20,18 @@ _Avoid_: wallpaper generator, Material widgets
 A client-side privacy mode that suppresses outgoing read receipts, typing/online presence, and story views, with optional send-read-on-action behavior.
 _Avoid_: stealth mode, invisible mode
 
+**Cross-Device Notification Delay**:
+The extra time Telegram waits before showing a notification on this device when the same account is active on another device. This excludes the time used to group incoming messages.
+_Avoid_: notification lag, notification grouping
+
+**Local Read**:
+A message marked as read only in this installation of **WiredGram**, without sending a read receipt to Telegram.
+_Avoid_: silent read, offline read
+
+**Server Read**:
+A read acknowledgement sent to Telegram that updates the account across devices and can be visible to others.
+_Avoid_: real read, global read
+
 **Message Archive**:
 Persistent local storage that preserves deleted messages and prior versions of edited messages for display in chat history.
 _Avoid_: spy log, message backup
@@ -28,8 +40,12 @@ _Avoid_: spy log, message backup
 Client-side unlocking of Telegram Premium UI and behavioral features that do not require server-side enforcement (such as hiding sponsored messages and relaxing client-enforced limits).
 _Avoid_: fake premium, cracked premium
 
+**Peer ID**:
+The numeric Telegram identifier for a user, bot, group or channel. The plain form uses the identifier within its peer type. The Bot API form distinguishes groups and channels with negative numbers.
+_Avoid_: username, phone number
+
 **Registration Date Estimate**:
-A user's account creation date shown in their profile, combining Telegram's server-provided registration month when available with a local User ID range estimate.
+The month and year a user created their Telegram account, taken from Telegram when available or estimated from the user's **Peer ID**.
 _Avoid_: join date, lookup date
 
 **Hidden Participant**:

@@ -87,7 +87,7 @@ struct GhostWorkflowConfig {
 	SendSilentMode sendWithoutSound = SendSilentMode::Never;
 	bool confirmStoryView = false;
 	bool showHeaderIndicator = true;
-	bool showDrawerReadButtons = false;
+	bool showDrawerReadButtons = true;
 
 	friend inline bool operator==(
 		const GhostWorkflowConfig &,

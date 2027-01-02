@@ -280,4 +280,30 @@ private:
 
 };
 
+struct Preference {
+	QStringView key;
+	bool fallback = false;
+
+	[[nodiscard]] bool enabled() const {
+		return Settings::Global().boolValue(
+			Settings::Section::General,
+			key,
+			fallback);
+	}
+
+	[[nodiscard]] rpl::producer<bool> value() const;
+
+};
+
+inline constexpr auto kShowPeerId = Preference{ u"showPeerId", true };
+inline constexpr auto kBotApiId = Preference{ u"botApiId", true };
+inline constexpr auto kProfileDc = Preference{ u"profileDc", false };
+inline constexpr auto kInstantNotifications = Preference{ u"instantNotifications", true };
+inline constexpr auto kMaterialSounds = Preference{ u"materialSounds", true };
+inline constexpr auto kRoundSeek = Preference{ u"roundSeek", false };
+inline constexpr auto kBulkDelete = Preference{ u"bulkDelete", false };
+inline constexpr auto kGameePhotos = Preference{ u"gameePhotos", false };
+inline constexpr auto kLargeOnline = Preference{ u"largeOnline", false };
+inline constexpr auto kAndroidWebview = Preference{ u"androidWebview", false };
+
 } // namespace WiredGram

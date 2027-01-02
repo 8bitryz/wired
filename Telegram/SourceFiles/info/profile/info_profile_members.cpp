@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_members.h"
+#include "data/data_channel.h"
 
 #include <rpl/combine.h>
 #include "boxes/peers/add_participants_box.h"
@@ -28,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_boxes.h"
 #include "styles/style_info.h"
+#include "history/admin_log/history_admin_log_section.h"
 
 namespace Info {
 namespace Profile {
@@ -158,6 +160,14 @@ void Members::setupHeader() {
 	//_searchField = _controller->searchFieldController()->createField(
 	//	parent,
 	//	st::infoMembersSearchField);
+	_admins = Ui::CreateChild<Ui::IconButton>(
+		_openMembers,
+		st::infoMembersAdmins);
+	_logHistory = Ui::CreateChild<Ui::IconButton>(
+		_openMembers,
+		st::infoMembersLog);
+	_admins->setAccessibleName(tr::lng_channel_admins(tr::now));
+	_logHistory->setAccessibleName(tr::lng_manage_peer_recent_actions(tr::now));
 	_search = Ui::CreateChild<Ui::IconButton>(
 		_openMembers,
 		st::infoMembersSearch);
@@ -187,9 +197,8 @@ object_ptr<Ui::FlatLabel> Members::setupTitle() {
 		std::move(visible),
 		tr::lng_chat_status_members(
 			lt_count_decimal,
-			MembersCountValue(_peer) | tr::to_count(),
-			tr::upper),
-		tr::lng_channel_admins(tr::upper));
+			MembersCountValue(_peer) | tr::to_count()),
+		tr::lng_channel_admins());
 	rpl::duplicate(text) | rpl::on_next([=](const QString &v) {
 		_openMembers->setAccessibleName(v);
 	}, _openMembers->lifetime());
@@ -226,6 +235,19 @@ void Members::setupButtons() {
 		this->addMember();
 	});
 
+	_admins->addClickHandler([this] {
+		ParticipantsBoxController::Start(
+			_controller,
+			_peer,
+			ParticipantsBoxController::Role::Admins);
+	});
+	const auto channel = _peer->asChannel();
+	_logHistory->showOn(rpl::single(
+		channel && (channel->hasAdminRights() || channel->amCreator())));
+	_logHistory->addClickHandler([this] {
+		_controller->showSection(
+			std::make_shared<AdminLog::SectionMemento>(_peer->asChannel()));
+	});
 	auto searchShown = MembersCountValue(_peer)
 		| rpl::map(_1 >= kEnableSearchMembersAfterCount)
 		| rpl::distinct_until_changed()
@@ -325,7 +347,19 @@ void Members::updateHeaderControlsGeometry(int newWidth) {
 		st::infoMembersButtonPosition.y(),
 		newWidth);
 	if (!_addMember->isHidden()) {
-		availableWidth -= st::infoMembersSearch.width;
+		availableWidth -= _addMember->width();
+	}
+	_admins->moveToLeft(
+		availableWidth - _admins->width(),
+		st::infoMembersButtonPosition.y(),
+		newWidth);
+	availableWidth -= _admins->width();
+	_logHistory->moveToLeft(
+		availableWidth - _logHistory->width(),
+		st::infoMembersButtonPosition.y(),
+		newWidth);
+	if (!_logHistory->isHidden()) {
+		availableWidth -= _logHistory->width();
 	}
 	_search->moveToLeft(
 		availableWidth - _search->width(),
@@ -345,8 +379,11 @@ void Members::updateHeaderControlsGeometry(int newWidth) {
 	//_titleWrap->resize(
 	//	searchCurrentLeft - st::infoBlockHeaderPosition.x(),
 	//	_title->height());
+	if (!_search->isHidden()) {
+		availableWidth -= _search->width();
+	}
 	_titleWrap->resize(
-		availableWidth - _addMember->width() - st::infoBlockHeaderPosition.x(),
+		std::max(0, availableWidth - st::infoBlockHeaderPosition.x()),
 		_title->height());
 	_titleWrap->moveToLeft(
 		st::infoBlockHeaderPosition.x(),

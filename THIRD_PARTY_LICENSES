@@ -32,12 +32,13 @@ Modifications Notice:
   restrictions are applied to the artwork beyond the terms of CC BY 4.0.
 
 -------------------------------------------------------------------------------
-Materialgram appearance
+Materialgram features and assets
 -------------------------------------------------------------------------------
 
-The Day and Tinted themes, icons, UI styles and effects are adapted from
-Materialgram 7.3.1.1 by kukuruzka165 and contributors, distributed under
-GPL-3.0 with the OpenSSL exception.
+The Day and Tinted themes, icons, UI styles, effects, notification and call
+sounds, and selected client features come from Materialgram 7.3.1.1 by
+kukuruzka165 and contributors, distributed under GPL-3.0 with the OpenSSL
+exception.
 https://github.com/kukuruzka165/materialgram/tree/3ef122528812833765a3edd35d1d5f590fafa902
 https://github.com/KUKURUZKA165/lib_ui/tree/aa124176b65ff271e87920e83d7cb71aa8e45e4c
 

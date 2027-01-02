@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/sticker_set_box.h"
+#include "QtGui/QGuiApplication"
+#include "QtGui/QClipboard"
 
 #include "api/api_common.h"
 #include "api/api_stickers_creator.h"
@@ -1091,6 +1093,30 @@ void StickerSetBox::updateButtons() {
 					tr::lng_context_copy_link(tr::now),
 					copyLink,
 					&st::menuIconCopy);
+				const auto id = _inner->setId();
+				const auto low = id & 0xFFFFFFFFULL;
+				auto author = id >> 32;
+				auto increment = low;
+				if (low >= 0xFF800000ULL - 100000 && low <= 0xFF800000ULL) {
+					author += 0x100000000ULL;
+					increment = 0xFF800000ULL - low;
+				} else if (low >= 0xFF400000ULL - 100000 && low <= 0xFF400000ULL) {
+					author += 0x180000000ULL;
+					increment = 0xFF400000ULL - low;
+				}
+				if (author && increment <= 100000) {
+					const auto copy = [](uint64 value) {
+						QGuiApplication::clipboard()->setText(QString::number(value));
+					};
+					raw->addAction(
+						tr::lng_wiredgram_author(tr::now),
+						[=] { copy(author); },
+						&st::menuIconCopy);
+					raw->addAction(
+						tr::lng_wiredgram_increment(tr::now),
+						[=] { copy(increment); },
+						&st::menuIconCopy);
+				}
 				if (fillSetCreatorMenu) {
 					fillSetCreatorMenu(raw);
 				}

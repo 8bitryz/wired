@@ -280,6 +280,8 @@ private:
 	std::optional<Data::ReportInput> _chooseForReportReason;
 
 	base::Timer _onlineUpdater;
+	crl::time _largeGroupRefresh = 0;
+	int _largeGroupOnline = 0;
 
 	rpl::event_stream<> _forwardSelection;
 	rpl::event_stream<> _sendNowSelection;

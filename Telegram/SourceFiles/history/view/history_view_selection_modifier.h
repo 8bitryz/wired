@@ -13,6 +13,8 @@ namespace HistoryView {
 
 struct TextState;
 
+[[nodiscard]] int MessageSelectionLimit();
+
 [[nodiscard]] TextSelectType MouseTextSelectType(
 	TextSelectType type,
 	const TextState &anchor);

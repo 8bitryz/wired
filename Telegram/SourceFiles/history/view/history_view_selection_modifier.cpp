@@ -9,8 +9,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/qt/qt_key_modifiers.h"
 #include "history/view/history_view_cursor_state.h"
+#include "wiredgram/wiredgram_settings.h"
 
 namespace HistoryView {
+
+int MessageSelectionLimit() {
+	return WiredGram::kBulkDelete.enabled() ? 10000 : MaxSelectedItems;
+}
 
 TextSelectType MouseTextSelectType(
 		TextSelectType type,

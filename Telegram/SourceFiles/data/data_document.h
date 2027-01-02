@@ -328,6 +328,7 @@ public:
 	DocumentId id = 0;
 	int64 size = 0;
 	QSize dimensions;
+	[[nodiscard]] int32 datacenterId() const { return _dc; }
 	int32 date = 0;
 	DocumentType type = FileDocument;
 	FileStatus status = FileReady;

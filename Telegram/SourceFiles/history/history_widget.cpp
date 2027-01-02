@@ -11706,7 +11706,7 @@ bool HistoryWidget::updateCanSendMessage() {
 }
 
 void HistoryWidget::forwardSelected() {
-	if (!_list) {
+	if (!_list || _list->getSelectionState().count > MaxSelectedItems) {
 		return;
 	}
 	const auto weak = base::make_weak(this);

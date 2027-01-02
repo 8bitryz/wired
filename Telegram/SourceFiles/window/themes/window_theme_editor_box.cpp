@@ -811,7 +811,7 @@ struct CollectedData {
 	parsed.isPng = false;
 	if (changed) {
 		QBuffer buffer(&parsed.background);
-		background.save(&buffer, "JPG", 87);
+		background.save(&buffer, "JPG", 100);
 	} else {
 		// Use existing background serialization.
 		parsed.background = originalParsed.background;

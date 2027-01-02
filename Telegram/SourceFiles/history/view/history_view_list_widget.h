@@ -1096,6 +1096,7 @@ private:
 	bool _readMetricsStale = false;
 
 	int _minHeight = 0;
+	FullMsgId _preloadEdge;
 	int _visibleTop = 0;
 	int _visibleBottom = 0;
 	Element *_visibleTopItem = nullptr;

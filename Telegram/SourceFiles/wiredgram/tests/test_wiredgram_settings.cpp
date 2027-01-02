@@ -36,6 +36,37 @@ using Section = Settings::Section;
 		: QString::fromUtf8(label) + u": expected true"_q;
 }
 
+[[nodiscard]] QString CheckGeneralPreferences() {
+	using namespace WiredGram;
+	auto &settings = Settings::Global();
+	auto values = std::vector<bool>();
+	auto lifetime = rpl::lifetime();
+	kShowPeerId.value() | rpl::on_next([&](bool enabled) {
+		values.push_back(enabled);
+	}, lifetime);
+	const auto defaults = kShowPeerId.enabled()
+		&& kBotApiId.enabled()
+		&& kInstantNotifications.enabled()
+		&& kMaterialSounds.enabled()
+		&& !kProfileDc.enabled()
+		&& !kRoundSeek.enabled()
+		&& !kBulkDelete.enabled()
+		&& !kGameePhotos.enabled()
+		&& !kLargeOnline.enabled()
+		&& !kAndroidWebview.enabled();
+	settings.setBool(Section::General, kShowPeerId.key.toString(), false);
+	settings.setBool(Section::General, kProfileDc.key.toString(), true);
+	const auto overridden = !kShowPeerId.enabled() && kProfileDc.enabled();
+	settings.resetToDefaults();
+	return FirstFailure({
+		ExpectTrue("general preference defaults", defaults),
+		ExpectTrue("explicit values take precedence", overridden),
+		ExpectTrue(
+			"unrelated changes are filtered out",
+			values == std::vector<bool>({ true, false, true })),
+	});
+}
+
 [[nodiscard]] QString CheckMissingFileLoadsDefaults() {
 	auto tempDir = QTemporaryDir();
 	if (!tempDir.isValid()) {
@@ -676,6 +707,7 @@ using Section = Settings::Section;
 
 [[nodiscard]] std::vector<Check> Checks() {
 	return {
+		{ "settings.general-preferences", CheckGeneralPreferences },
 		{ "settings.missing-file-loads-defaults", CheckMissingFileLoadsDefaults },
 		{
 			"settings.typed-round-trip-and-schema-layout",

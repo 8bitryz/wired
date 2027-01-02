@@ -11,5 +11,13 @@
     <file alias="group_call_end.mp3">../../sounds/group_call_end.mp3</file>
     <file alias="group_call_allowed.mp3">../../sounds/group_call_allowed.mp3</file>
     <file alias="group_call_recording_start.mp3">../../sounds/group_call_recording_start.mp3</file>
+    <file alias="materialgram/msg_incoming.mp3">../../sounds/materialgram/msg_incoming.mp3</file>
+    <file alias="materialgram/group_call_start.mp3">../../sounds/materialgram/group_call_start.mp3</file>
+    <file alias="materialgram/group_call_end.mp3">../../sounds/materialgram/group_call_end.mp3</file>
+    <file alias="materialgram/group_call_connect.mp3">../../sounds/materialgram/group_call_connect.mp3</file>
+    <file alias="materialgram/group_call_allowed.mp3">../../sounds/materialgram/group_call_allowed.mp3</file>
+    <file alias="materialgram/call_incoming.mp3">../../sounds/materialgram/call_incoming.mp3</file>
+    <file alias="materialgram/call_end.mp3">../../sounds/materialgram/call_end.mp3</file>
+    <file alias="materialgram/call_connect.mp3">../../sounds/materialgram/call_connect.mp3</file>
   </qresource>
 </RCC>

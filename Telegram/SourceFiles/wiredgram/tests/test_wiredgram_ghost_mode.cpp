@@ -1150,7 +1150,7 @@ using WiredGram::StoryPromptChoice;
 	const auto freshControlsOk = !policy.confirmStoryView()
 		&& policy.showHeaderIndicator()
 		&& !policy.shouldShowHeaderIndicator()
-		&& !policy.showDrawerReadButtons()
+		&& policy.showDrawerReadButtons()
 		&& (policy.evaluateStoryOpen(false) == StoryOpenAction::OpenDirectly);
 
 	policy.setConfirmStoryView(true);
@@ -1211,6 +1211,7 @@ using WiredGram::StoryPromptChoice;
 	policy.setShowHeaderIndicator(false);
 	const auto indicatorHiddenWhenDisabled = policy.isActive()
 		&& !policy.shouldShowHeaderIndicator();
+	policy.setShowDrawerReadButtons(false);
 	policy.setShowDrawerReadButtons(true);
 	const auto drawerVisibleAfterEnable = policy.showDrawerReadButtons();
 
@@ -1236,8 +1237,8 @@ using WiredGram::StoryPromptChoice;
 			"headerIndicatorVisibleValue emitted false -> true -> false -> true -> false",
 			headerEvents == std::vector<bool>({ false, true, false, true, false })),
 		ExpectTrue(
-			"drawerReadButtonsVisibleValue emitted false -> true",
-			drawerEvents == std::vector<bool>({ false, true })),
+			"drawerReadButtonsVisibleValue emitted true -> false -> true",
+			drawerEvents == std::vector<bool>({ true, false, true })),
 	});
 }
 
