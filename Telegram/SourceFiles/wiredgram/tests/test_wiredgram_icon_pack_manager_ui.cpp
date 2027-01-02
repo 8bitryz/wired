@@ -818,6 +818,7 @@ int main(int argc, char **argv) {
 		qputenv("QT_QPA_PLATFORM", "offscreen");
 	}
 	auto app = QApplication(argc, argv);
+	style::main_palette::reset();
 
 	const std::vector<Check> checks = {
 		{

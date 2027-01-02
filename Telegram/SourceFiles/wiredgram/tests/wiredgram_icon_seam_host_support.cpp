@@ -254,15 +254,21 @@ void palette::setData(int index, const internal::ColorData &value) {
 
 namespace main_palette {
 
+namespace {
+
+palette &MainPalette() {
+	static auto instance = palette();
+	return instance;
+}
+
+} // namespace
+
 not_null<const palette*> get() {
-	struct Holder {
-		Holder() {
-			instance.finalize();
-		}
-		palette instance;
-	};
-	static auto holder = Holder();
-	return &holder.instance;
+	return &MainPalette();
+}
+
+void reset() {
+	MainPalette().finalize();
 }
 
 int indexOfColor(color c) {
