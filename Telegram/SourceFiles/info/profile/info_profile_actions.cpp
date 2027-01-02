@@ -1820,7 +1820,7 @@ BlockPart DetailsFiller::makeInfo() {
 			registrationLine.text->overrideLinkClickHandler([=] {
 				copyRegistration(registrationText->current().text);
 			});
-			registrationLine.text->setContextMenuHook([=](
+			registrationLine.text->setContextMenuHook([=, raw = registrationLine.text](
 					Ui::FlatLabel::ContextMenuRequest request) {
 				if (request.selection.empty()) {
 					const auto text = registrationText->current().text;
@@ -1833,7 +1833,7 @@ BlockPart DetailsFiller::makeInfo() {
 							&st::menuIconCopy);
 					}
 				} else {
-					registrationLine.text->fillContextMenu(request);
+					raw->fillContextMenu(request);
 				}
 			});
 
