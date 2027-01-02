@@ -102,7 +102,7 @@ void BottomControls::updateReportMessagesText(int selectedCount) {
 			lt_count,
 			selectedCount,
 			tr::upper)
-		: tr::lng_report_messages_none(tr::now, tr::upper));
+		: tr::lng_report_messages_none(tr::now));
 }
 
 void BottomControls::setChannelBarVisit(not_null<QWidget*> list) {
@@ -235,19 +235,19 @@ void BottomControls::setupButtons() {
 	if (_mode == BottomControlsMode::History) {
 		_unblock = std::make_unique<Ui::FlatButton>(
 			this,
-			tr::lng_unblock_button(tr::now, tr::upper),
+			tr::lng_unblock_button(tr::now),
 			st::historyUnblock);
 		_botStart = std::make_unique<Ui::FlatButton>(
 			this,
-			tr::lng_bot_start(tr::now, tr::upper),
+			tr::lng_bot_start(tr::now),
 			st::historyComposeButton);
 		_joinChannel = std::make_unique<ChannelBarButton>(
 			this,
-			tr::lng_profile_join_channel(tr::now, tr::upper),
+			tr::lng_profile_join_channel(tr::now),
 			st::historyComposeButton);
 		_muteUnmute = std::make_unique<ChannelBarButton>(
 			this,
-			tr::lng_channel_mute(tr::now, tr::upper),
+			tr::lng_channel_mute(tr::now),
 			st::historyComposeButton);
 		_reportMessages = std::make_unique<Ui::FlatButton>(
 			this,
@@ -467,11 +467,11 @@ void BottomControls::refreshJoinGroupText() {
 		return;
 	}
 	if (const auto channel = _peer->asChannel()) {
-		_joinGroup->setText(Ui::Text::Upper(channel->isBroadcast()
+		_joinGroup->setText(channel->isBroadcast()
 			? tr::lng_profile_join_channel(tr::now)
 			: (channel->requestToJoin() && !channel->amCreator())
 			? tr::lng_profile_apply_to_join_group(tr::now)
-			: tr::lng_profile_join_group(tr::now)));
+			: tr::lng_profile_join_group(tr::now));
 	}
 	_canSendTexts = !isJoinGroup();
 }
@@ -480,11 +480,11 @@ void BottomControls::refreshUnblockText() {
 	if (!_unblock) {
 		return;
 	}
-	_unblock->setText(Ui::Text::Upper((_peer->isUser()
+	_unblock->setText((_peer->isUser()
 		&& _peer->asUser()->isBot()
 		&& !_peer->asUser()->isSupport())
 			? tr::lng_restart_button(tr::now)
-			: tr::lng_unblock_button(tr::now)));
+			: tr::lng_unblock_button(tr::now));
 }
 
 void BottomControls::refreshMuteUnmuteText() {

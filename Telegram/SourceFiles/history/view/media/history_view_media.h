@@ -339,9 +339,6 @@ public:
 			|| (_inBubbleState == MediaInBubbleState::None);
 	}
 	[[nodiscard]] bool isRoundedInBubbleBottom() const;
-	[[nodiscard]] virtual bool skipBubbleTail() const {
-		return false;
-	}
 
 	// Sometimes webpages can force the bubble to fit their size instead of
 	// allowing message text to be as wide as possible (like wallpapers).

@@ -37,7 +37,7 @@ namespace {
 	expect.text(
 		u"family"_q,
 		QFontInfo(st::normalFont->f).family(),
-		u"Open Sans"_q);
+		u"Google Sans"_q);
 	return expect.result();
 }
 

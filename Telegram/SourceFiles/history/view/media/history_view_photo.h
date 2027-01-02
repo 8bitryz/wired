@@ -93,9 +93,6 @@ public:
 		return true;
 	}
 	QPoint resolveCustomInfoRightBottom() const override;
-	bool skipBubbleTail() const override {
-		return isRoundedInBubbleBottom();
-	}
 	bool isReadyForOpen() const override;
 
 	bool hasHeavyPart() const override;

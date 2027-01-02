@@ -83,9 +83,6 @@ public:
 	}
 	HistoryMessageEdited *displayedEditBadge() const override;
 
-	bool skipBubbleTail() const override {
-		return (_mode == Mode::Grid) && isRoundedInBubbleBottom();
-	}
 	void updateNeedBubbleState() override;
 	bool needsBubble() const override;
 	bool customInfoLayout() const override {

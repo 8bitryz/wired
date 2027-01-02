@@ -30,3 +30,19 @@ Modifications Notice:
   key mappings, desktop-native Solar SVG overrides, and reproducible ZIP
   packaging with in-archive LICENSE.txt). No additional legal or technological
   restrictions are applied to the artwork beyond the terms of CC BY 4.0.
+
+-------------------------------------------------------------------------------
+Materialgram appearance
+-------------------------------------------------------------------------------
+
+The Day and Tinted themes, icons, UI styles and effects are adapted from
+Materialgram 7.3.1.1 by kukuruzka165 and contributors, distributed under
+GPL-3.0 with the OpenSSL exception.
+https://github.com/kukuruzka165/materialgram/tree/3ef122528812833765a3edd35d1d5f590fafa902
+https://github.com/KUKURUZKA165/lib_ui/tree/aa124176b65ff271e87920e83d7cb71aa8e45e4c
+
+Google Sans v14.000 (Regular, Italic, Medium and Medium Italic)
+Copyright 2025 The Google Sans Project Authors
+https://github.com/googlefonts/googlesans/releases/tag/v14.000
+SIL Open Font License 1.1, reproduced in Telegram/lib_ui/fonts/GoogleSans-OFL.txt
+and bundled in the client at :/licenses/GoogleSans-OFL.txt.

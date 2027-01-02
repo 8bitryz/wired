@@ -105,7 +105,6 @@ private:
 	QPixmap _bubbleShadowBottomRight;
 	int _bubbleShadow = 0;
 	int _localShiftLeft = 0;
-	QImage _bubbleTail;
 	QRect _replyRect;
 	QRect _name;
 	QRect _reply;
@@ -291,7 +290,6 @@ void Preview::init() {
 	style::PaletteChanged(
 	) | rpl::on_next([=] {
 		_bubbleCorners = {};
-		_bubbleTail = {};
 		_bubbleShadowBottomRight = {};
 		update();
 	}, _widget.lifetime());
@@ -440,7 +438,6 @@ void Preview::updateToScale(int scale) {
 	_bubble.moveTopLeft({});
 	_bubbleShadow = scaled(2); // st::msgShadow
 	_bubbleCorners = {};
-	_bubbleTail = {};
 	_bubbleShadowBottomRight = {};
 
 	const auto hasUserpic = !_userpicOriginal.isNull();
@@ -654,12 +651,10 @@ void Preview::paintBubble(QPainter &p, QRect clip) {
 		bubble.height() + _bubbleShadow - cornerShadow.height(),
 		_bubbleShadowBottomRight);
 	Ui::FillRoundRect(p, bubble, st::msgInBg, _bubbleCorners);
-	const auto tail = _bubbleTail.size() / _bubbleTail.devicePixelRatio();
-	p.drawImage(-tail.width(), bubble.height() - tail.height(), _bubbleTail);
 	p.fillRect(
-		-tail.width(),
+		0,
 		bubble.height(),
-		tail.width() + bubble.width() - cornerShadow.width(),
+		bubble.width() - cornerShadow.width(),
 		_bubbleShadow,
 		st::msgInShadow);
 
@@ -699,13 +694,6 @@ void Preview::paintReply(QPainter &p, QRect clip) {
 			_replyRect.x(),
 			_replyRect.y(),
 			outline,
-			_replyRect.height());
-		p.drawRoundedRect(_replyRect, radius, radius);
-		p.setOpacity(Ui::kDefaultBgOpacity);
-		p.setClipRect(
-			_replyRect.x() + outline,
-			_replyRect.y(),
-			_replyRect.width() - outline,
 			_replyRect.height());
 		p.drawRoundedRect(_replyRect, radius, radius);
 	}
@@ -759,8 +747,6 @@ void Preview::validateBubbleCache() {
 	}
 	const auto radius = scaled(16); // st::bubbleRadiusLarge
 	_bubbleCorners = Ui::PrepareCornerPixmaps(radius, st::msgInBg);
-	_bubbleCorners.p[2] = {};
-	_bubbleTail = scaled(st::historyBubbleTailInLeft, st::msgInBg->c);
 	_bubbleShadowBottomRight
 		= Ui::PrepareCornerPixmaps(radius, st::msgInShadow).p[3];
 }

@@ -22,10 +22,10 @@ namespace Test {
 namespace {
 
 // The shipped st::windowBg values the self-test expects: day from
-// Telegram/lib_ui/ui/colors.palette, night from the colors.tdesktop-theme
+// Telegram/Resources/day-blue.tdesktop-theme, night from the colors.tdesktop-theme
 // inside Telegram/Resources/night.tdesktop-theme (NightThemePath()).
-constexpr auto kShippedDayWindowBg = qRgb(0xff, 0xff, 0xff);
-constexpr auto kShippedNightWindowBg = qRgb(0x17, 0x21, 0x2b);
+constexpr auto kShippedDayWindowBg = qRgb(0xff, 0xfc, 0xf5);
+constexpr auto kShippedNightWindowBg = qRgb(0x1b, 0x1c, 0x17);
 
 // The self-test's bare-toggle observation window, and the colour its
 // nondiscriminating probe always answers.
@@ -206,7 +206,7 @@ using DriverList = std::vector<std::weak_ptr<PaletteSwitchDriver>>;
 }
 
 [[nodiscard]] QString ShippedText() {
-	return u"shipped windowBg: day %1 (Telegram/lib_ui/ui/colors.palette), "
+	return u"shipped windowBg: day %1 (Telegram/Resources/day-blue.tdesktop-theme), "
 		u"night %2 (colors.tdesktop-theme inside "
 		u"Telegram/Resources/night.tdesktop-theme)"_q.arg(
 			ColorText(ShippedWindowBg(false)),

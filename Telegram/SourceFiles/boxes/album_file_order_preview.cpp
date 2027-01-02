@@ -40,7 +40,6 @@ public:
 		Fn<void()> close);
 
 	[[nodiscard]] int width() const;
-	[[nodiscard]] int inset() const;
 	[[nodiscard]] int rowHeight(int index) const;
 	void paintRow(not_null<Ui::RpWidget*> row, int index) const;
 
@@ -59,7 +58,6 @@ private:
 	std::vector<std::unique_ptr<HistoryView::Document>> _files;
 	Ui::BubbleRounding _rounding;
 	int _width = 0;
-	int _inset = 0;
 	rpl::lifetime _lifetime;
 
 };
@@ -104,8 +102,6 @@ FileGroup::FileGroup(
 	}
 	_rounding = rounding ? *rounding : _view->countBubbleRounding();
 	_width = std::min(_width, st::boxWideWidth - 2 * st::msgMargin.left());
-	const auto &message = _style.messageStyle(_view->hasOutLayout(), false);
-	_inset = message.tailRight.width();
 
 	std::move(themes) | rpl::on_next([=](const auto &theme) {
 		_theme = theme;
@@ -137,12 +133,8 @@ FileGroup::FileGroup(
 	}, _lifetime);
 }
 
-int FileGroup::inset() const {
-	return _inset;
-}
-
 int FileGroup::width() const {
-	return _width + 2 * _inset;
+	return _width;
 }
 
 int FileGroup::rowHeight(int index) const {
@@ -168,7 +160,6 @@ void FileGroup::paintRow(not_null<Ui::RpWidget*> row, int index) const {
 	const auto first = (row == upper);
 	const auto last = (row == lower);
 	const auto rounding = Ui::BubbleRoundingForPiece(_rounding, first, last);
-	const auto bubble = rect.adjusted(_inset, 0, -_inset, 0);
 	const auto out = _view->hasOutLayout();
 	const auto context = HistoryView::PaintContext{
 		.st = &_style,
@@ -182,7 +173,7 @@ void FileGroup::paintRow(not_null<Ui::RpWidget*> row, int index) const {
 	auto p = QPainter(row);
 	const auto background = Ui::SimpleBubble{
 		.st = &_style,
-		.geometry = bubble,
+		.geometry = rect,
 		.pattern = _theme ? _theme->bubblesBackgroundPattern() : nullptr,
 		.patternViewport = _list->rect().translated(-row->pos()),
 		.outerWidth = rect.width(),
@@ -198,7 +189,7 @@ void FileGroup::paintRow(not_null<Ui::RpWidget*> row, int index) const {
 	file->drawGrouped(
 		p,
 		context,
-		QRect(bubble.x(), 0, _width, height),
+		QRect(rect.x(), 0, _width, height),
 		RectPart::None,
 		rounding,
 		0.,
@@ -208,7 +199,7 @@ void FileGroup::paintRow(not_null<Ui::RpWidget*> row, int index) const {
 		_view->drawInfo(
 			p,
 			context,
-			bubble.right() + 1,
+			rect.right() + 1,
 			rect.height(),
 			rect.width(),
 			HistoryView::InfoDisplayType::Default);
@@ -262,5 +253,5 @@ AlbumOrderPreview MakeAlbumFileOrderPreview(
 		}
 	}, list->lifetime());
 	reorder->start();
-	return { list, group->inset(), [=] { album->order = group->order; } };
+	return { list, 0, [=] { album->order = group->order; } };
 }

@@ -3550,7 +3550,6 @@ void AddWithdrawalWidget(
 		buttonsContainer,
 		rpl::never<QString>(),
 		stButton);
-	button->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
 
 	const auto buttonCredits = Ui::CreateChild<Ui::RoundButton>(
 		buttonsContainer,

@@ -960,7 +960,6 @@ void BuildCurrencyWithdrawalSection(
 				stButton),
 			st::boxRowPadding,
 			style::al_top);
-		button->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
 
 		const auto label = Ui::CreateChild<Ui::FlatLabel>(
 			button,

@@ -489,16 +489,12 @@ void Selector::initGeometry(int innerTop) {
 	const auto top = innerTop
 		- margins.top()
 		- (_useTransparency ? _collapsedTopSkip : 0);
-	const auto add = _useTransparency
-		? (_st.icons.stripBubble.height() - margins.bottom())
-		: 0;
 	_outer = QRect(0, _collapsedTopSkip - _aboutExtend, width, height);
-	_outerWithBubble = _outer.marginsAdded({ 0, 0, 0, add });
-	setGeometry(_outerWithBubble.marginsAdded(
+	setGeometry(_outer.marginsAdded(
 		{ 0, _outer.y(), 0, 0}
 	).translated(left, top));
 	if (!_about) {
-		setMask(QRect(QPoint(0, _outer.y()), _outerWithBubble.size()));
+		setMask(QRect(QPoint(0, _outer.y()), _outer.size()));
 	}
 	_inner = _outer.marginsRemoved(
 		margins + QMargins{ 0, _aboutExtend, 0, 0 });
@@ -578,8 +574,8 @@ void Selector::paintAppearing(QPainter &p) {
 
 	p.setOpacity(_appearOpacity);
 	const auto factor = style::DevicePixelRatio();
-	if (_paintBuffer.size() != _outerWithBubble.size() * factor) {
-		_paintBuffer = _cachedRound.PrepareImage(_outerWithBubble.size());
+	if (_paintBuffer.size() != _outer.size() * factor) {
+		_paintBuffer = _cachedRound.PrepareImage(_outer.size());
 	}
 	_paintBuffer.fill(_st.bg->c);
 	auto q = QPainter(&_paintBuffer);
@@ -624,7 +620,6 @@ void Selector::paintAppearing(QPainter &p) {
 		QRect{ 0, size.height(), width(), height() - size.height() },
 		Qt::transparent);
 	q.setCompositionMode(QPainter::CompositionMode_SourceOver);
-	paintBubble(q, appearedWidth);
 	q.end();
 
 	p.drawImage(
@@ -647,8 +642,8 @@ void Selector::paintBackgroundToBuffer() {
 		return;
 	}
 	const auto factor = style::DevicePixelRatio();
-	if (_paintBuffer.size() != _outerWithBubble.size() * factor) {
-		_paintBuffer = _cachedRound.PrepareImage(_outerWithBubble.size());
+	if (_paintBuffer.size() != _outer.size() * factor) {
+		_paintBuffer = _cachedRound.PrepareImage(_outer.size());
 	}
 	_paintBuffer.fill(Qt::transparent);
 
@@ -669,14 +664,13 @@ void Selector::paintBackgroundToBuffer() {
 	if (!fill.isEmpty()) {
 		p.fillRect(fill, _st.bg);
 	}
-	paintBubble(p, _inner.width());
 }
 
 int Selector::skipYBubbleUpShift() const {
 	if (!_bubbleUp) {
 		return 0;
 	}
-	return -_st.icons.stripBubble.height() + marginsForShadow().bottom();
+	return marginsForShadow().bottom();
 }
 
 void Selector::paintCollapsed(QPainter &p) {
@@ -870,18 +864,6 @@ void Selector::finishExpand() {
 	_show->session().api().updateCustomEmoji();
 }
 
-void Selector::paintBubble(QPainter &p, int innerWidth) {
-	const auto &bubble = _st.icons.stripBubble;
-	const auto bubbleRight = std::min(
-		st::reactStripBubbleRight,
-		(innerWidth - bubble.width()) / 2);
-	bubble.paint(
-		p,
-		_inner.x() + innerWidth - bubbleRight - bubble.width(),
-		_inner.y() + _inner.height() - _outer.y(),
-		width());
-}
-
 void Selector::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	if (_strip && _appearing && _useTransparency) {
@@ -910,8 +892,8 @@ void Selector::mouseMoveEvent(QMouseEvent *e) {
 bool Selector::inVisibleArea(QPoint position) const {
 	return !_strip
 		|| _expandScheduled
-		|| _outerWithBubble.isEmpty()
-		|| _outerWithBubble.contains(position);
+		|| _outer.isEmpty()
+		|| _outer.contains(position);
 }
 
 int Selector::lookupSelectedIndex(QPoint position) const {
@@ -1075,7 +1057,6 @@ void Selector::expand() {
 				- parentGrown);
 		if (additionalTop > 0) {
 			_outer.translate(0, additionalTop);
-			_outerWithBubble.translate(0, additionalTop);
 			_inner.translate(0, additionalTop);
 			if (_about) {
 				_about->move(

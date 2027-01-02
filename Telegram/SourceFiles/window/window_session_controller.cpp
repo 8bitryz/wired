@@ -4063,7 +4063,6 @@ void SessionController::pushDefaultChatBackground() {
 		_defaultChatThemeBubblesColors = bubbles.colors;
 		_defaultChatTheme->setBubblesBackground(
 			Ui::PrepareBubblesBackground(bubbles));
-		_defaultChatTheme->finishCreateOnMain();
 	}
 }
 
@@ -4144,7 +4143,6 @@ void SessionController::cacheChatTheme(
 			this,
 			result = std::make_shared<Ui::ChatTheme>(std::move(descriptor))
 		]() mutable {
-			result->finishCreateOnMain();
 			cacheChatThemeDone(std::move(result));
 		});
 	});

@@ -240,7 +240,6 @@ struct State {
 		st.box.button);
 	const auto raw = result.data();
 	raw->setFullRadius(true);
-	raw->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
 
 	const auto label = Ui::CreateChild<Ui::FlatLabel>(
 		raw,

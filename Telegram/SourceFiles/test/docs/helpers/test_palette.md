@@ -31,7 +31,7 @@ applied=0`. After its action each stage samples its probe on every runner tick
 until the sample has not changed for `stableFor` (`kPaletteStableFor`, 400
 ms), or refuses `not-settled` once `bound` (`kPaletteSettleBound`, 4000 ms)
 has passed; the probe is `st::windowBg->c` by default (`windowBg`: day
-`#ffffff`, night `#17212b`) or the caller's, and the restore reads the
+`#fffcf5`, night `#1b1c17`) or the caller's, and the restore reads the
 switch's own probe. `applied` needs the requested mode committed and a settled
 sample that differs from the sample before, never `IsNightMode()` alone. Each
 reading carries the modes before and after (`PaletteModes`: night,

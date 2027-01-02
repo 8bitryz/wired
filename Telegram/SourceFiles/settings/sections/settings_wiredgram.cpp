@@ -9,8 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "lang/lang_keys.h"
 #include "settings/sections/settings_main.h"
-#include "settings/sections/settings_wiredgram_appearance.h"
 #include "settings/sections/settings_wiredgram_general.h"
+#include "settings/sections/settings_wiredgram_icon_packs.h"
 #include "settings/sections/settings_wiredgram_privacy.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
@@ -27,14 +27,12 @@ void BuildWiredGramSectionContent(SectionBuilder &builder) {
 	builder.addSkip();
 
 	builder.addSectionButton({
-		.title = tr::lng_settings_wiredgram_appearance(),
-		.targetSection = WiredGramAppearanceId(),
-		.icon = { &st::menuIconPalette },
+		.title = tr::lng_settings_wiredgram_icon_packs(),
+		.targetSection = WiredGramIconPacksId(),
+		.icon = { &st::menuIconCustomize },
 		.keywords = {
 			u"wiredgram"_q,
-			u"appearance"_q,
-			u"material you"_q,
-			u"theme"_q,
+			u"solar"_q,
 			u"icon pack"_q,
 			u"icons"_q,
 		},

@@ -47,9 +47,6 @@ public:
 	bool customInfoLayout() const override {
 		return false;
 	}
-	bool skipBubbleTail() const override {
-		return true;
-	}
 	bool isReadyForOpen() const override;
 
 	bool hasHeavyPart() const override;

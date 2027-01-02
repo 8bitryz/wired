@@ -112,7 +112,7 @@ public:
 	void showPreview(
 		not_null<Window::Controller*> controller,
 		const CloudTheme &cloud);
-	void applyFromDocument(const CloudTheme &cloud, bool automatic = false);
+	void applyFromDocument(const CloudTheme &cloud);
 
 private:
 	struct LoadingDocument {

@@ -327,19 +327,19 @@ HistoryWidget::HistoryWidget(
 	st::historyDiscardRichDraftButton))
 , _unblock(
 	this,
-	tr::lng_unblock_button(tr::now, tr::upper),
+	tr::lng_unblock_button(tr::now),
 	st::historyUnblock)
 , _botStart(
 	this,
-	tr::lng_bot_start(tr::now, tr::upper),
+	tr::lng_bot_start(tr::now),
 	st::historyComposeButton)
 , _joinChannel(
 	this,
-	tr::lng_profile_join_channel(tr::now, tr::upper),
+	tr::lng_profile_join_channel(tr::now),
 	st::historyComposeButton)
 , _muteUnmute(
 	this,
-	tr::lng_channel_mute(tr::now, tr::upper),
+	tr::lng_channel_mute(tr::now),
 	st::historyComposeButton)
 , _reportMessages(this, QString(), st::historyComposeButton)
 , _attachToggle(this, st::historyAttach)
@@ -3740,11 +3740,11 @@ void HistoryWidget::showHistory(
 	initFieldAutocomplete();
 
 	if (_peer) {
-		_unblock->setText(Ui::Text::Upper((_peer->isUser()
+		_unblock->setText((_peer->isUser()
 			&& _peer->asUser()->isBot()
 			&& !_peer->asUser()->isSupport())
 				? tr::lng_restart_button(tr::now)
-				: tr::lng_unblock_button(tr::now)));
+				: tr::lng_unblock_button(tr::now));
 	}
 
 	_nonEmptySelection = false;
@@ -11863,7 +11863,7 @@ void HistoryWidget::updateTopBarSelection(bool keepFocus) {
 			lt_count,
 			selectedState.count,
 			tr::upper)
-		: tr::lng_report_messages_none(tr::now, tr::upper));
+		: tr::lng_report_messages_none(tr::now));
 	updateControlsVisibility();
 	updateHistoryGeometry();
 	if (!keepFocus

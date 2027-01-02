@@ -141,7 +141,7 @@ QSize Game::countOptimalSize() {
 	minHeight += padding.top() + padding.bottom();
 
 	if (!_gameTagWidth) {
-		_gameTagWidth = st::msgDateFont->width(tr::lng_game_tag(tr::now, tr::upper));
+		_gameTagWidth = st::msgDateFont->width(tr::lng_game_tag(tr::now));
 	}
 	return { maxWidth, minHeight };
 }
@@ -332,7 +332,7 @@ void Game::draw(QPainter &p, const PaintContext &context) const {
 			gameX + st::msgDateImgPadding.x(),
 			gameY + st::msgDateImgPadding.y(),
 			pixwidth,
-			tr::lng_game_tag(tr::now, tr::upper));
+			tr::lng_game_tag(tr::now));
 
 		p.translate(-attachLeft, -attachTop);
 	}

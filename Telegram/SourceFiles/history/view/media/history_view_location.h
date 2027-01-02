@@ -68,11 +68,6 @@ public:
 	}
 	QPoint resolveCustomInfoRightBottom() const override;
 
-	bool skipBubbleTail() const override {
-		return _title.isEmpty()
-			&& _description.isEmpty()
-			&& isRoundedInBubbleBottom();
-	}
 
 	QImage locationTakeImage() override;
 

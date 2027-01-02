@@ -17,7 +17,7 @@ wiredgram сделан для тех, кто пользуется Telegram Deskt
 что внутри:
 - **изолированное приложение** — собственное имя `WiredGram`, отдельный идентификатор и независимая папка `tdata` для совместной работы рядом с официальным Telegram Desktop
 - **без лимита аккаунтов** — добавляйте нужное количество аккаунтов без ограничения 3/6 и назойливых окон подписки
-- **Material You Theme** — динамические светлая и тёмная палитры из системного акцента/обоев или выбранного цвета, с аккуратным fallback на всех платформах
+- **Material You Theme** — шрифты, скругления и иконки Materialgram. Светлая и тёмная темы доступны в разделе «Настройки → Настройки чатов → Темы». Можно выбрать готовый цвет, свой оттенок или системный акцент.
 - **Ghost Mode и Message Archive** — скрытие статуса прочтения, набора текста/онлайна и просмотров историй (с опцией отправки прочтения при ответе), а также локальное сохранение удалённых сообщений и истории редактирований
 - **Local Premium** — клиентские возможности Telegram Premium (скрытие спонсорских сообщений, снятие клиентских ограничений) без затрагивания серверных функций
 - **Registration Date Estimate и Hidden Participants** — оценка даты регистрации аккаунта в профиле и пассивное обнаружение участников в группах со скрытым списком
@@ -53,7 +53,7 @@ cd wiredgram
 
 - [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) (GPL-3.0 + OpenSSL) — оригинальная кодовая база
 - [Inugram](https://github.com/teidesu/inugram) (MIT) — вдохновение для стиля README, минималистичной иконки `ワ/` и архитектуры стековых `.icons`-паков (Icon Pack)
-- [materialgram](https://github.com/kukuruzka165/materialgram) (GPL-3.0) — вдохновение для Material You Theme на десктопе
+- [materialgram](https://github.com/kukuruzka165/materialgram) (GPL-3.0) — источник встроенных тем Day и Tinted, иконок Material, стилей и эффектов
 - [exDesktop](https://github.com/metawka/exDesktop) (GPL-3.0 + Section 7 Additional Terms / дополнительные условия раздела 7) — вдохновение и референс для функций приватности, архива сообщений и интеграции Icon Pack; указан в соответствии с разделом 7, без брендинга и сервисов exDesktop
 - набор иконок **Solar** (Icon Pack) от Damir Tuarshev ([@r4in80w](https://t.me/r4in80w), [480 Design](https://github.com/480-Design/Solar-Icon-Set)), лицензия [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (адаптирован и встроен как десктопный `.icons`-пак; см. [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES))
 

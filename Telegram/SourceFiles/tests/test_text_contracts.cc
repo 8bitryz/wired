@@ -212,7 +212,7 @@ bool RejectedMime::hasFormat(const QString &mimeType) const {
 	style::internal::StartFonts();
 	const auto after = QFontDatabase::families();
 	const auto bundled = QSet<QString>{
-		u"Open Sans"_q,
+		u"Google Sans"_q,
 		u"Vazirmatn UI NL"_q,
 	};
 	if (QSet<QString>(after.begin(), after.end()) != bundled) {
@@ -225,7 +225,7 @@ bool RejectedMime::hasFormat(const QString &mimeType) const {
 			.arg(style::kScaleDefault);
 	}
 	const auto family = QFontInfo(st::defaultTextStyle.font->f).family();
-	if (family != u"Open Sans"_q) {
+	if (family != u"Google Sans"_q) {
 		return u"default text style family '%1'"_q.arg(family);
 	}
 	return QString();

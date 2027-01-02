@@ -216,7 +216,7 @@ an emptied, corrupted or header-only stream, a container recorded as the
 owner, a translucent child owner recorded with the default flags, a
 band-only timed region, a self-paired absent control, a replay without the
 font, a changed Qt version or platform and a Debug replayer. It needs macOS,
-cmake, the repository font `Telegram/lib_ui/fonts/OpenSans-Regular.ttf` and
+cmake, the repository font `Telegram/lib_ui/fonts/GoogleSans-Regular.ttf` and
 a logged-in GUI session for the cocoa plugin. No Telegram translation unit includes the header; the
 component builds compile it with Telegram's `QT_NO_KEYWORDS`,
 `QT_NO_CAST_FROM_BYTEARRAY` and `QT_DEPRECATED_WARNINGS_SINCE` definitions and
